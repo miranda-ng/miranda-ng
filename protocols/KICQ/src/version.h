@@ -7,7 +7,7 @@
 
 #define __PLUGIN_NAME            "KICQ protocol"
 #define __FILENAME               "KICQ.dll"
-#define __DESCRIPTION            "ICQ (OSCAR) protocol support for Miranda NG, for the kicq.ru server. Ported from the JasmineKICQ client."
+#define __DESCRIPTION            "ICQ (OSCAR) protocol support for Miranda NG."
 #define __AUTHOR                 "Miranda NG team"
 #define __AUTHORWEB              "https://miranda-ng.org/p/KICQ"
 #define __COPYRIGHT              "© 2026 Miranda NG team"
