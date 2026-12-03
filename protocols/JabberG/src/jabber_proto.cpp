@@ -151,7 +151,8 @@ CJabberProto::CJabberProto(const char *aProtoName, const wchar_t *aUserName) :
 	m_wszSlapMessage(this, "GcMsgSlap", TranslateT("/me slaps %s around a bit with a large trout")),
 
 	m_bMamForeignSidLogged(false),
-	m_bMamNoIdLogged(false)
+	m_bMamNoIdLogged(false),
+	m_nMamCaughtUp(0)
 {
 	debugLogA("Setting protocol/module name to '%s'", m_szModuleName);
 

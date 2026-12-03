@@ -27,6 +27,91 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "jabber_iq.h"
 #include "jabber_caps.h"
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// Paged retrieval
+//
+// A dataset larger than one page is complete only if the client asks for the rest. The server
+// answers with <iq type='result'><fin complete='false'/></iq> and stops talking; the messages it
+// did select keep arriving as <message> stanzas, and nothing in that stream can tell "that's all"
+// apart from "that's one page". The decision belongs to whoever reads <fin> -- until now nobody
+// did, the catch-up query was sent as a bare <iq> with no response handler registered at all, so
+// every archive bigger than a page was silently truncated at the first one.
+
+#define MAM_CHAIN_SKIP  0   // move the live cursor, one stanza is enough
+#define MAM_CHAIN_LIVE  1   // incremental catch-up after login
+#define MAM_CHAIN_HIST  2   // "Load history" of a single contact
+
+// Belt and braces for a server that keeps answering complete='false' with the same cursor. At
+// 1000 stanzas a page this caps one login at 50k archived messages, which is far past any archive
+// we expect to walk through at once.
+#define MAM_MAX_PAGES  50
+
+struct MamChain
+{
+	int       nKind;
+	int       nPages;       // requests sent so far, this chain included
+	CMStringA szAfter;      // RSM cursor the request in flight was built with
+	CMStringA szWith;       // 'with' filter, history chains only
+};
+
+static const char* MamChainName(int nKind)
+{
+	switch (nKind) {
+	case MAM_CHAIN_LIVE: return "catch-up";
+	case MAM_CHAIN_HIST: return "history";
+	default:             return "cursor";
+	}
+}
+
+// Sends one page of a retrieval. The chain becomes the IQ's user data and stays alive until the
+// handler below ends the chain, which it also does when the request errors out or expires -- the
+// IQ manager calls the handler in all three cases.
+static void MamSendPage(CJabberProto *pro, MamChain *chain)
+{
+	CJabberIqInfo *pReq = pro->AddIQ(&CJabberProto::OnIqMamFin, JABBER_IQ_TYPE_SET, nullptr, chain);
+	// no params to parse: the handler reads <fin> from the node itself and every piece of state it
+	// needs is in the chain. The history loader used to ask for the contact of the response's `from`
+	// and then read a JID out of it, which yields nothing at all when the server -- as it may, the
+	// request went to the server and not to a contact -- answers with no `from`.
+
+	XmlNodeIq iq(pReq);
+	auto *query = iq << XCHILDNS("query", JABBER_FEAT_MAM);
+	query << XATTR("queryid",
+		(chain->nKind == MAM_CHAIN_LIVE) ? MAM_QUERY_LIVE :
+		(chain->nKind == MAM_CHAIN_HIST) ? MAM_QUERY_HIST : MAM_QUERY_SKIP);
+
+	if (chain->nKind != MAM_CHAIN_LIVE) {
+		// The live catch-up asks for everything newer than the cursor and filters nothing; the
+		// other two bound the result set by time or by peer.
+		auto *form = query << XCHILDNS("x", JABBER_FEAT_DATA_FORMS) << XATTR("type", "submit");
+		form << XCHILD("field") << XATTR("var", "FORM_TYPE") << XATTR("type", "hidden") << XCHILD("value", JABBER_FEAT_MAM);
+		if (chain->nKind == MAM_CHAIN_SKIP) {
+			char buf[100];
+			time2str(time(0), buf, _countof(buf));
+			form << XCHILD("field") << XATTR("var", "end") << XCHILD("value", buf);
+		}
+		else if (!chain->szWith.IsEmpty())
+			form << XCHILD("field") << XATTR("var", "with") << XCHILD("value", chain->szWith);
+	}
+
+	auto *set = query << XCHILDNS("set", JABBER_FEAT_RSM);
+	if (chain->nKind == MAM_CHAIN_SKIP) {
+		// An empty <before/> is XEP-0059's "the last page": a single stanza, the newest one, which
+		// is exactly what moving a cursor needs. Without a window the server returns the *first*
+		// page instead, and the cursor used to land on the Nth-oldest archived stanza -- the next
+		// login then took that for `after=` and walked the archive from the beginning of time.
+		set << XCHILD("max", "1");
+		set << XCHILD("before");
+	}
+	else {
+		set << XCHILD("max", "1000");
+		if (!chain->szAfter.IsEmpty())
+			set << XCHILD("after", chain->szAfter);
+	}
+
+	pro->m_ThreadInfo->send(iq);
+}
+
 void CJabberProto::OnIqResultMamInfo(const TiXmlElement *iqNode, CJabberIqInfo *pInfo)
 {
 	if (pInfo->GetIqType() == JABBER_IQ_TYPE_RESULT) {
@@ -82,28 +167,20 @@ void CJabberProto::MamRetrieveMissingMessages()
 			setString("LastMamId:live", szLastId);
 	}
 
-	XmlNodeIq iq("set", SerialNext());
-	auto *query = iq << XCHILDNS("query", JABBER_FEAT_MAM);
+	m_nMamCaughtUp = 0;
 
+	MamChain *chain = new MamChain();
+	chain->nPages = 1;
 	if (szLastId.IsEmpty()) {
-		query << XATTR("queryid", MAM_QUERY_SKIP);
+		// in this query we need to receive message ids only
+		chain->nKind = MAM_CHAIN_SKIP;
 		m_bMamCreateRead = false;
-
-		char buf[100];
-		time2str(time(0), buf, _countof(buf));
-
-		auto *form = query << XCHILDNS("x", JABBER_FEAT_DATA_FORMS) << XATTR("type", "submit");
-		form << XCHILD("field") << XATTR("var", "FORM_TYPE") << XATTR("type", "hidden") << XCHILD("value", JABBER_FEAT_MAM);
-		form << XCHILD("field") << XATTR("var", "end") << XCHILD("value", buf);
 	}
 	else {
-		query << XATTR("queryid", MAM_QUERY_LIVE);
-		auto *set = query << XCHILDNS("set", JABBER_FEAT_RSM);
-		set << XCHILD("max", "1000");
-		set << XCHILD("after", szLastId);
+		chain->nKind = MAM_CHAIN_LIVE;
+		chain->szAfter = szLastId;
 	}
-
-	m_ThreadInfo->send(iq);
+	MamSendPage(this, chain);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -111,35 +188,61 @@ void CJabberProto::MamRetrieveMissingMessages()
 
 void CJabberProto::MamSendForm(const char *pszWith, const char *pszAfter)
 {
-	auto *pReq = AddIQ(&CJabberProto::OnIqResultRsm, JABBER_IQ_TYPE_SET);
-	pReq->SetParamsToParse(JABBER_IQ_PARSE_FROM);
-
-	XmlNodeIq iq(pReq);
-	auto *query = iq << XCHILDNS("query", JABBER_FEAT_MAM) << XATTR("queryid", MAM_QUERY_HIST);
-
-	auto *form = query << XCHILDNS("x", JABBER_FEAT_DATA_FORMS) << XATTR("type", "submit");
-	form << XCHILD("field") << XATTR("var", "FORM_TYPE") << XATTR("type", "hidden") << XCHILD("value", JABBER_FEAT_MAM);
+	MamChain *chain = new MamChain();
+	chain->nKind = MAM_CHAIN_HIST;
+	chain->nPages = 1;
 	if (pszWith != nullptr)
-		form << XCHILD("field") << XATTR("var", "with") << XCHILD("value", pszWith);
-
-	auto *rsm = query << XCHILDNS("set", JABBER_FEAT_RSM);
-	rsm << XCHILD("max", "1000");
+		chain->szWith = pszWith;
 	if (pszAfter != nullptr)
-		rsm << XCHILD("after", pszAfter);
-	m_ThreadInfo->send(iq);
+		chain->szAfter = pszAfter;
+	MamSendPage(this, chain);
 }
 
-void CJabberProto::OnIqResultRsm(const TiXmlElement *iqNode, CJabberIqInfo *pInfo)
+void CJabberProto::OnIqMamFin(const TiXmlElement *iqNode, CJabberIqInfo *pInfo)
 {
-	if (auto *fin = XmlGetChildByTag(iqNode, "fin", "xmlns", JABBER_FEAT_MAM)) {
-		// if the dataset is complete, there's nothing more to do
-		if (!mir_strcmp(XmlGetAttr(fin, "complete"), "true"))
-			return;
+	MamChain *chain = (MamChain *)pInfo->GetUserData();
+	if (chain == nullptr)
+		return;
 
+	// <fin> closes the query and is the only statement about whether anything is left: a short page
+	// means nothing, XEP-0059 forbids reading the end of a result set into a short response. A
+	// missing <fin>, an <error> or an expired request (a null node, which the IQ manager hands to
+	// every handler of a request it gives up on) all end the chain too.
+	const TiXmlElement *fin = (iqNode != nullptr) ? XmlGetChildByTag(iqNode, "fin", "xmlns", JABBER_FEAT_MAM) : nullptr;
+	bool bComplete = fin != nullptr && !mir_strcmp(XmlGetAttr(fin, "complete"), "true");
+
+	CMStringA szLast;
+	if (fin != nullptr)
 		if (auto *set = XmlGetChildByTag(fin, "set", "xmlns", JABBER_FEAT_RSM))
-			if (auto *lastId = XmlGetChildText(set, "last"))
-				MamSendForm(ptrA(getUStringA(pInfo->GetHContact(), "jid")), lastId);
+			if (auto *last = XmlGetChildText(set, "last"))
+				szLast = last;
+
+	// The cursor probe wants one stanza to remember, not the archive behind it, so it never pages.
+	if (fin != nullptr && !bComplete && chain->nKind != MAM_CHAIN_SKIP && !szLast.IsEmpty() &&
+		mir_strcmp(szLast, chain->szAfter) != 0 && chain->nPages < MAM_MAX_PAGES)
+	{
+		chain->szAfter = szLast;
+		chain->nPages++;
+		MamSendPage(this, chain);   // the chain belongs to the new request now
+		return;
 	}
+
+	if (chain->nKind == MAM_CHAIN_LIVE)
+		// the one number that says whether catching up worked at all
+		debugLogA("MAM: catch-up ended after %d page(s), %d archived message(s) received",
+			chain->nPages, m_nMamCaughtUp);
+
+	if (iqNode == nullptr)
+		debugLogA("MAM: %s query expired after %d page(s)", MamChainName(chain->nKind), chain->nPages);
+	else if (pInfo->GetIqType() != JABBER_IQ_TYPE_RESULT)
+		debugLogA("MAM: %s query failed on page %d", MamChainName(chain->nKind), chain->nPages);
+	else if (fin == nullptr)
+		debugLogA("MAM: %s query answered with no <fin>, %d page(s)", MamChainName(chain->nKind), chain->nPages);
+	else if (!bComplete)
+		debugLogA("MAM: %s query stopped at page %d with the result set still incomplete",
+			MamChainName(chain->nKind), chain->nPages);
+
+	delete chain;
 }
 
 INT_PTR __cdecl CJabberProto::OnMenuLoadHistory(WPARAM hContact, LPARAM)

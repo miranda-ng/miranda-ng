@@ -353,6 +353,10 @@ void CJabberProto::MessageHandleMam(XmppMsg &M)
 		if (M.szMamMsgId != nullptr && !bHistoryQuery)
 			setString("LastMamId:live", M.szMamMsgId);
 
+		// counted per archived stanza of the catch-up, reported by OnIqMamFin once the chain ends
+		if (queryId != nullptr && !mir_strcmp(queryId, MAM_QUERY_LIVE))
+			m_nMamCaughtUp++;
+
 		// in this query we need to receive message ids only
 		if (queryId != nullptr && !mir_strcmp(queryId, MAM_QUERY_SKIP))
 			return;
@@ -364,12 +368,22 @@ void CJabberProto::MessageHandleMam(XmppMsg &M)
 			M.from = XmlGetAttr(M.node, "from");
 			auto *to = XmlGetAttr(M.node, "to");
 
-			if (M.idStr = XmlGetAttr(M.node, "id")) {
-				MEVENT hEvent = db_event_getById(m_szModuleName, M.idStr);
-				if (hEvent) {
-					M.dbei = hEvent;
-					M.dbei.fetch();
-				}
+			M.idStr = XmlGetAttr(M.node, "id");
+
+			// Look the message up under the key it was stored under. MessageProcess() writes the
+			// archive id when there is one (M.dbei.szId = szMamMsgId ?: idStr), while the server hands
+			// out archive ids itself and the id inside <forwarded> is the peer's -- two unrelated
+			// strings, so searching by the latter never found the live copy already in the database
+			// and every archived message was stored a second time. The stanza id stays as the
+			// fallback for messages stored before an archive id was known for them.
+			MEVENT hEvent = 0;
+			if (M.szMamMsgId != nullptr)
+				hEvent = db_event_getById(m_szModuleName, M.szMamMsgId);
+			if (hEvent == 0 && M.idStr != nullptr)
+				hEvent = db_event_getById(m_szModuleName, M.idStr);
+			if (hEvent) {
+				M.dbei = hEvent;
+				M.dbei.fetch();
 			}
 
 			char szJid[JABBER_MAX_JID_LEN];

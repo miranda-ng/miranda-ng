@@ -369,6 +369,7 @@ struct CJabberProto : public PROTO<CJabberProto>, public IJabberInterface
 	bool   m_bMamCreateRead;
 	bool   m_bMamForeignSidLogged;
 	bool   m_bMamNoIdLogged;
+	int    m_nMamCaughtUp;    // archived messages of the live catch-up, counted in MessageHandleMam
 	bool   m_bTlsExporter, m_bTlsServerEndpoint;
 
 	HWND   m_hwndJabberChangePassword;
@@ -777,7 +778,7 @@ struct CJabberProto : public PROTO<CJabberProto>, public IJabberInterface
 	#define MAM_QUERY_HIST  "hist"   // "Load history" of a single contact
 
 	void       OnIqResultMamInfo(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
-	void       OnIqResultRsm(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
+	void       OnIqMamFin(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
 
 	void       MamSendForm(const char *pszWith, const char *pszAfter = nullptr);
 	void       MamRetrieveMissingMessages(void);
