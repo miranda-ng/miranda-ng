@@ -367,6 +367,7 @@ struct CJabberProto : public PROTO<CJabberProto>, public IJabberInterface
 	bool   m_bStreamSent;
 	bool   m_bMamPrefsAvailable;
 	bool   m_bMamCreateRead;
+	bool   m_bMamForeignSidLogged;
 	bool   m_bTlsExporter, m_bTlsServerEndpoint;
 
 	HWND   m_hwndJabberChangePassword;

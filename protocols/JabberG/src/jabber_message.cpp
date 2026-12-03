@@ -371,9 +371,36 @@ void CJabberProto::MessageHandleMam(XmppMsg &M)
 		M.dbei.bRead = m_bMamCreateRead;
 	}
 
-	if (auto *n = XmlGetChildByTag(M.node, "stanza-id", "xmlns", JABBER_FEAT_SID))
-		if (M.szMamMsgId = n->Attribute("id"))
-			setString("LastMamId", M.szMamMsgId);
+	// XEP-0359: an id says nothing without its issuer -- `by` names the entity that generated it,
+	// and ids of different issuers live in independent spaces. Every server that lets a client
+	// inject <stanza-id> strips ids issued to somebody else (Prosody mod_mam.lua strip_stanza_id,
+	// Openfire removeSpoofedStanzaIDs), so an id whose `by` isn't us is either the peer's own id or
+	// a spoofing attempt. Taking it for ours would hand a foreign string to the MAM cursor and to
+	// the db dedup key, where our own message with a colliding id is then dropped as a duplicate.
+	// A live stanza may carry one id per archiving entity, so scan the elements, don't pick one.
+	for (auto *n : TiXmlFilter(M.node, "stanza-id")) {
+		auto *szXmlns = XmlGetAttr(n, "xmlns");
+		if (szXmlns == nullptr || mir_strcmp(szXmlns, JABBER_FEAT_SID))
+			continue;
+
+		auto *szId = n->Attribute("id");
+		auto *szBy = n->Attribute("by");
+		if (szId == nullptr || szBy == nullptr)
+			continue;
+
+		if (!IsMyOwnJID(szBy)) {
+			// Once per session: whoever does this does it on every stanza.
+			if (!m_bMamForeignSidLogged) {
+				m_bMamForeignSidLogged = true;
+				debugLogA("MAM: <stanza-id by='%s'> was not issued to us, ignoring its id", szBy);
+			}
+			continue;
+		}
+
+		M.szMamMsgId = szId;
+		setString("LastMamId", M.szMamMsgId);
+		break;
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////

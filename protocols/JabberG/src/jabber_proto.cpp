@@ -148,7 +148,9 @@ CJabberProto::CJabberProto(const char *aProtoName, const wchar_t *aUserName) :
 	m_iConnectionKeepAliveTimeout(this, "ConnectionKeepAliveTimeout", 50000),
 
 	m_wszQuitMessage(this, "GcMsgQuit", TranslateT("I'm happy Miranda NG user. Get it at https://miranda-ng.org/.")),
-	m_wszSlapMessage(this, "GcMsgSlap", TranslateT("/me slaps %s around a bit with a large trout"))
+	m_wszSlapMessage(this, "GcMsgSlap", TranslateT("/me slaps %s around a bit with a large trout")),
+
+	m_bMamForeignSidLogged(false)
 {
 	debugLogA("Setting protocol/module name to '%s'", m_szModuleName);
 
