@@ -273,13 +273,23 @@ void CJabberProto::MessageProcess(XmppMsg &M)
 		return;
 	}
 
-	// we ignore messages without a server id if MAM is enabled
-	if ((m_ThreadInfo->jabberServerCaps & JABBER_CAPS_MAM) && m_bEnableMam && M.szMamMsgId == nullptr) {
-		if (m_iMamMode != 0) {
-			debugLogA("MAM is enabled, but there's no stanza-id: ignoring a message");
-			return;
-		}
+	// An archive id is a correlation key for the archive, not an authenticity token (that is what
+	// `by` is for, see MessageHandleMam()). XEP-0313 never requires a live stanza to carry one and
+	// XEP-0359 is optional, so the old `return` here -- taken whenever the server happened to
+	// report a non-zero archive default -- discarded every live message against a server that
+	// advertises urn:xmpp:mam:2 in disco without implementing urn:xmpp:sid:0.
+	if (M.szMamMsgId == nullptr) {
 		M.szMamMsgId = M.idStr;
+		if (M.szMamMsgId == nullptr)
+			// XEP-0359 origin-id is echoed by relays that strip foreign stanza-id elements.
+			if (auto *n = XmlGetChildByTag(M.node, "origin-id", "xmlns", JABBER_FEAT_SID))
+				M.szMamMsgId = n->Attribute("id");
+
+		if (M.szMamMsgId == nullptr && m_bEnableMam && !m_bMamNoIdLogged) {
+			m_bMamNoIdLogged = true;
+			debugLogA("MAM: a message arrived with neither an archive id nor a stanza id, "
+				"it cannot be deduplicated against the archive");
+		}
 	}
 
 	M.szMessage.Replace("\n", "\r\n");
