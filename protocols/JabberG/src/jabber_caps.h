@@ -105,6 +105,12 @@ typedef unsigned __int64 JabberCapsBits;
 #define JABBER_FEAT_MAM                         "urn:xmpp:mam:2"
 #define JABBER_CAPS_MAM                         ((JabberCapsBits)1<<19)
 
+// XEP-0313 7.: the optional companion of the feature above, announced by an archive that also
+// understands the before-id / after-id / ids fields. Deliberately absent from
+// g_JabberFeatCapPairs: that table doubles as the list of features we announce about ourselves,
+// and we serve no archive of anybody's. OnIqResultServerDiscoInfo() looks for it by hand.
+#define JABBER_FEAT_MAM_EXTENDED                "urn:xmpp:mam:2#extended"
+
 #define JABBER_FEAT_XHTML                       "http://jabber.org/protocol/xhtml-im"
 #define JABBER_CAPS_XHTML                       ((JabberCapsBits)1<<20)
 

@@ -120,10 +120,26 @@ void CJabberProto::OnIqResultServerDiscoInfo(const TiXmlElement *iqNode, CJabber
 
 	JabberCapsBits jcb = 0;
 
+	// XEP-0313 7. obliges the entity that holds the archive to announce urn:xmpp:mam:2 in its *own*
+	// disco#info, and for the ordinary server-side archive that entity is the user's bare JID. This
+	// handler answers for two different query targets -- the server (to verify its caps) and our
+	// bare JID -- and only the second one says anything about the archive: a server that puts the
+	// archive behind a separate service announces MAM there, and taking its answer for ours would
+	// make every retrieval go to a JID that doesn't serve MAM at all.
+	char szOurBareJid[JABBER_MAX_JID_LEN] = "";
+	if (m_ThreadInfo != nullptr)
+		JabberStripJid(m_ThreadInfo->fullJID, szOurBareJid, _countof(szOurBareJid));
+
+	const char *szResponder = (pInfo->GetFrom() != nullptr) ? pInfo->GetFrom() : pInfo->GetReceiver();
+	const bool bIsArchive = szOurBareJid[0] != '\0' && !mir_strcmp(szResponder, szOurBareJid);
+
 	for (auto *feature : TiXmlFilter(query, "feature")) {
 		const char *featureName = XmlGetAttr(feature, "var");
 		if (!featureName)
 			continue;
+
+		if (bIsArchive && !mir_strcmp(featureName, JABBER_FEAT_MAM_EXTENDED))
+			m_bMamExtended = true;
 
 		for (int j = 0; j < g_cJabberFeatCapPairs; j++) {
 			if (!mir_strcmp(g_JabberFeatCapPairs[j].szFeature, featureName)) {
@@ -142,6 +158,17 @@ void CJabberProto::OnIqResultServerDiscoInfo(const TiXmlElement *iqNode, CJabber
 
 	if (m_ThreadInfo)
 		m_ThreadInfo->jabberServerCaps |= jcb;
+
+	// The address of the archive is stored rather than deduced at query time: a retrieval goes to
+	// whoever answered here, and if nothing answering as our bare JID ever advertised the feature,
+	// the retrieval says so in the log instead of mistaking an unanswered query for an empty
+	// archive. An empty m_szMamArchiveJid means precisely that -- no archive was discovered.
+	if (bIsArchive && (jcb & JABBER_CAPS_MAM) && !m_bMamArchiveFound) {
+		debugLogA("MAM: the archive answers at %s, %s the extended page fields of XEP-0313",
+			szResponder, m_bMamExtended ? "with" : "without");
+		m_bMamArchiveFound = true;
+		mir_strncpy(m_szMamArchiveJid, szResponder, _countof(m_szMamArchiveJid));
+	}
 
 	OnProcessLoginRq(m_ThreadInfo, JABBER_LOGIN_SERVERINFO);
 
@@ -200,6 +227,11 @@ void CJabberProto::OnProcessLoginRq(ThreadData *info, uint32_t rq)
 		// Server seems to support MAM, let's retrieve MAM settings
 		if (m_bEnableMam)
 			if (info->jabberServerCaps & JABBER_CAPS_MAM)
+				// The request stays addressless on purpose. Preferences are account data, and an IQ
+				// with no `to` is delivered to the user's bare JID -- where every server ever tested
+				// keeps them, including those whose archive lives at some other JID and would answer
+				// a directed <prefs> with item-not-found. Retrieval, which really is the archive's
+				// own business, is addressed by name in MamSendPage().
 				m_ThreadInfo->send(XmlNodeIq(AddIQ(&CJabberProto::OnIqResultMamInfo, JABBER_IQ_TYPE_GET, 0, this)) << XCHILDNS("prefs", JABBER_FEAT_MAM));
 
 		if (m_bAutoJoinBookmarks) {
@@ -234,6 +266,13 @@ void CJabberProto::OnProcessLoginRq(ThreadData *info, uint32_t rq)
 void CJabberProto::OnLoggedIn()
 {
 	m_bMamPrefsAvailable = false;
+
+	// Where the archive lives is a fact about the server of this connection, and the disco#info
+	// queries a few lines below are what establish it. Keeping the answer of a previous server would
+	// outlive the machine that gave it, so the three of them start empty.
+	m_bMamArchiveFound = false;
+	m_bMamExtended = false;
+	m_szMamArchiveJid[0] = '\0';
 	m_bJabberOnline = true;
 	m_tmJabberLoggedInTime = time(0);
 

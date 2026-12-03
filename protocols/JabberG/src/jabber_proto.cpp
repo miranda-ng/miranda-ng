@@ -152,7 +152,11 @@ CJabberProto::CJabberProto(const char *aProtoName, const wchar_t *aUserName) :
 
 	m_bMamForeignSidLogged(false),
 	m_bMamNoIdLogged(false),
-	m_nMamCaughtUp(0)
+	m_bMamRetractMissLogged(false),
+	m_bMamArchiveFound(false),
+	m_bMamExtended(false),
+	m_nMamCaughtUp(0),
+	m_szMamArchiveJid()
 {
 	debugLogA("Setting protocol/module name to '%s'", m_szModuleName);
 

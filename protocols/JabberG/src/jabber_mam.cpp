@@ -75,6 +75,13 @@ static void MamSendPage(CJabberProto *pro, MamChain *chain)
 	// request went to the server and not to a contact -- answers with no `from`.
 
 	XmlNodeIq iq(pReq);
+	if (pro->m_szMamArchiveJid[0] != '\0')
+		// XEP-0313 3.4: a retrieval is addressed to the archive, not to whoever happens to own the
+		// stream. Disco named the JID that advertised the feature (OnIqResultServerDiscoInfo), so it
+		// gets asked by name. With nothing discovered an addressless IQ is all there is left to send,
+		// and the server routes it wherever it likes -- which is what used to happen always.
+		iq << XATTR("to", pro->m_szMamArchiveJid);
+
 	auto *query = iq << XCHILDNS("query", JABBER_FEAT_MAM);
 	query << XATTR("queryid",
 		(chain->nKind == MAM_CHAIN_LIVE) ? MAM_QUERY_LIVE :
@@ -82,7 +89,10 @@ static void MamSendPage(CJabberProto *pro, MamChain *chain)
 
 	if (chain->nKind != MAM_CHAIN_LIVE) {
 		// The live catch-up asks for everything newer than the cursor and filters nothing; the
-		// other two bound the result set by time or by peer.
+		// other two bound the result set by time or by peer. `start` stays unused on purpose -- no
+		// option in this plugin asks for a lower time bound, and a made-up one would silently hide
+		// archived traffic. `before-id`/`after-id` are the urn:xmpp:mam:2#extended spelling of what
+		// the <set> below already does with RSM, which every server that serves MAM has to speak.
 		auto *form = query << XCHILDNS("x", JABBER_FEAT_DATA_FORMS) << XATTR("type", "submit");
 		form << XCHILD("field") << XATTR("var", "FORM_TYPE") << XATTR("type", "hidden") << XCHILD("value", JABBER_FEAT_MAM);
 		if (chain->nKind == MAM_CHAIN_SKIP) {
@@ -203,6 +213,14 @@ void CJabberProto::OnIqMamPrefsPatch(const TiXmlElement *iqNode, CJabberIqInfo *
 
 void CJabberProto::MamRetrieveMissingMessages()
 {
+	// XEP-0313 7. wants the archive to announce itself at the user's bare JID. Disco found no such
+	// thing, so this retrieval is an addressless request the server may answer or drop, and a dropped
+	// one looks exactly like an empty archive from here. One line in the log is the difference
+	// between "the server has nothing" and "nobody ever asked it".
+	if (!m_bMamArchiveFound)
+		debugLogA("MAM: no archive was discovered at %s, leaving the retrieval for the server to route",
+			m_szJabberJID);
+
 	CMStringA szLastId = getMStringA("LastMamId:live");
 	if (szLastId.IsEmpty()) {
 		// The cursor used to be a single account-wide key that a per-contact history download
@@ -243,11 +261,48 @@ void CJabberProto::MamSendForm(const char *pszWith, const char *pszAfter)
 	MamSendPage(this, chain);
 }
 
+// Is this iq an <error> whose stanza condition is item-not-found? XEP-0313 4.1.3 makes that answer
+// mandatory for a page request naming an archive id the archive doesn't hold -- retention deleted
+// the stanza, the store was restored from a backup, the server was rebuilt.
+static bool MamIqErrorItemNotFound(const TiXmlElement *iqNode)
+{
+	const TiXmlElement *error = (iqNode != nullptr) ? XmlFirstChild(iqNode, "error") : nullptr;
+	return error != nullptr && XmlFirstChild(error, "item-not-found") != nullptr;
+}
+
 void CJabberProto::OnIqMamFin(const TiXmlElement *iqNode, CJabberIqInfo *pInfo)
 {
 	MamChain *chain = (MamChain *)pInfo->GetUserData();
 	if (chain == nullptr)
 		return;
+
+	// A cursor the archive has never heard of ends the chain in a way that repeats: the id stays in
+	// the database, so the next login asks for it again and fails again, and the account stops
+	// catching up for good. Both cursors go to the waste bin with it and the query is asked once
+	// more without an id -- which, having no id in it, cannot fail this way a second time.
+	if (chain->nPages == 1 && !chain->szAfter.IsEmpty() && MamIqErrorItemNotFound(iqNode)) {
+		CMStringA szDropped = chain->szAfter;
+		debugLogA("MAM: the %s query named an archive id the server doesn't know (%s), the cursor is being dropped",
+			MamChainName(chain->nKind), (const char*)szDropped);
+
+		if (chain->nKind == MAM_CHAIN_LIVE) {
+			// start over the way a fresh account does: one stanza to move the cursor by, no replay
+			delSetting("LastMamId:live");
+			chain->nKind = MAM_CHAIN_SKIP;
+		}
+		else if (chain->nKind == MAM_CHAIN_HIST && !chain->szWith.IsEmpty()) {
+			// the `with` filter still stands, the download only begins at the archive's start again
+			char szPeer[JABBER_MAX_JID_LEN];
+			JabberStripJid(chain->szWith, szPeer, _countof(szPeer));
+			CMStringA szCursorName;
+			szCursorName.Format("LastMamId:%s", szPeer);
+			delSetting(szCursorName);
+		}
+
+		chain->szAfter.Empty();
+		MamSendPage(this, chain);   // the chain belongs to the new request now
+		return;
+	}
 
 	// <fin> closes the query and is the only statement about whether anything is left: a short page
 	// means nothing, XEP-0059 forbids reading the end of a result set into a short response. A
@@ -303,8 +358,20 @@ INT_PTR __cdecl CJabberProto::OnMenuLoadHistory(WPARAM hContact, LPARAM)
 	// being `IDYES ==` with both No and Cancel falling through into the load below. Erasing is a
 	// menu entry of its own now, so it can be read as what it is.
 	ptrA jid(getUStringA(hContact, "jid"));
-	if (jid != nullptr)
-		MamSendForm(jid);
+	if (jid == nullptr)
+		return 0;
+
+	// Resume where the download of this contact stopped instead of walking the archive from the
+	// beginning of time on every click. MessageHandleMam leaves LastMamId:<peer> pointing at the
+	// newest archive id it stored for that peer, so asking for whatever comes after it turns the
+	// second click into "the messages that arrived since the first one", and the merge makes
+	// whatever still overlaps free. No cursor means nothing to resume from: a first load has to
+	// start at the beginning of the archive, which is what an empty `after` does.
+	char szPeer[JABBER_MAX_JID_LEN];
+	JabberStripJid(jid, szPeer, _countof(szPeer));
+	CMStringA szCursorName;
+	szCursorName.Format("LastMamId:%s", szPeer);
+	MamSendForm(jid, getMStringA(szCursorName));
 	return 0;
 }
 
@@ -324,6 +391,19 @@ INT_PTR __cdecl CJabberProto::OnMenuEraseAndLoadHistory(WPARAM hContact, LPARAM)
 	DB::ECPTR pCursor(DB::Events(hContact));
 	while (pCursor.FetchNext())
 		pCursor.DeleteEvent();
+
+	// The cursor has to go with the rows it describes: the reload below resumes from
+	// LastMamId:<peer>, and a cursor that outlives the local copy of the conversation would ask the
+	// archive for what comes after the newest stanza we ever had -- nothing, for a contact nobody
+	// wrote to since. The account-wide live cursor is a different matter and stays.
+	ptrA jid(getUStringA(hContact, "jid"));
+	if (jid != nullptr) {
+		char szPeer[JABBER_MAX_JID_LEN];
+		JabberStripJid(jid, szPeer, _countof(szPeer));
+		CMStringA szCursorName;
+		szCursorName.Format("LastMamId:%s", szPeer);
+		delSetting(szCursorName);
+	}
 
 	return OnMenuLoadHistory(hContact, 0);
 }

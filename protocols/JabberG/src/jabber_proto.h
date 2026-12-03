@@ -368,7 +368,11 @@ struct CJabberProto : public PROTO<CJabberProto>, public IJabberInterface
 	bool   m_bMamPrefsAvailable;
 	bool   m_bMamForeignSidLogged;
 	bool   m_bMamNoIdLogged;
+	bool   m_bMamRetractMissLogged;
+	bool   m_bMamArchiveFound;  // disco found urn:xmpp:mam:2 at our own bare JID, see 3.1 of XEP-0313
+	bool   m_bMamExtended;      // ... and urn:xmpp:mam:2#extended answered together with it
 	int    m_nMamCaughtUp;    // archived messages of the live catch-up, counted in MessageHandleMam
+	char   m_szMamArchiveJid[JABBER_MAX_JID_LEN];  // empty until disco says where the archive is
 	bool   m_bTlsExporter, m_bTlsServerEndpoint;
 
 	HWND   m_hwndJabberChangePassword;

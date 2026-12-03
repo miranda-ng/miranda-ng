@@ -73,6 +73,17 @@ void CJabberProto::MessageProcess(XmppMsg &M)
 			MEVENT hEvent = db_event_getById(m_szModuleName, szId);
 			if (hEvent)
 				db_event_delete(hEvent, CDF_FROM_SERVER);
+			else if (!m_bMamRetractMissLogged) {
+				// XEP-0424 lets the retracting client name the message by any id it holds, while a
+				// database row carries exactly one: an event is stored under the archive id when MAM
+				// supplied one and under the stanza id otherwise (MessageProcess), and matching an
+				// archived copy against the live row rewrites that field to the archive id. A peer
+				// retracting by its own stanza id after that match can no longer be paired with the
+				// row, and the message stays on screen as a ghost. The id is the one thing a support
+				// request would be missing, so it goes into the log -- once per session.
+				m_bMamRetractMissLogged = true;
+				debugLogA("XEP-0424: a retract named the message id '%s', which the local database doesn't hold -- the message stays where it is", szId);
+			}
 			return;
 		}
 
