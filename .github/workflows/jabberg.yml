@@ -1,0 +1,67 @@
+name: jabberg
+
+# Gate для правок protocols/JabberG: настоящий MSBuild, обе платформы.
+# Пиннинг обязателен: build/vc.common/common.props знает toolset'ы только до
+# VisualStudioVersion 18.0 -> v145, поэтому windows-latest (VS2027, 19.0) оставит
+# PlatformToolset пустым и сборка упадёт не у нас.
+# См. research/testing.md (в апстриме он в gitignore, hence эти комментарии).
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025      # VS Enterprise 2022 17.14.37906.3 -> v143
+            platform: x64
+          - runner: windows-2025
+            platform: Win32
+    name: ${{ matrix.platform }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: microsoft/setup-msbuild@v3
+
+      # plugin.props/common.props строят OutDir/IntDir из $(SolutionDir). При сборке одного
+      # проекта msbuild его не определяет, поэтому раскладка = $(Configuration)[64]\Plugins\
+      # относительно каталога запуска. Передавать SolutionDir с завершающим слэшем — минное
+      # поле экранирования, а на размещение артефакта он влияет только косметически.
+      - name: Build Jabber.dll
+        shell: pwsh
+        run: msbuild 'protocols\JabberG\jabber.vcxproj' /p:Configuration=Release /p:Platform=${{ matrix.platform }} /v:m /m /nologo
+
+      # Артефакт — Jabber.dll (в релизе Plugins/Jabber.dll); Proto_Jabber.dll из Icons/ — это
+      # ресурсы иконок от отдельного proto_jabber/Proto_Jabber.vcxproj, а не плагин.
+      - name: Collect artifact
+        shell: pwsh
+        run: |
+          $expected = if ('${{ matrix.platform }}' -eq 'x64') { 'Release64\Plugins' } else { 'Release\Plugins' }
+          $dll = Join-Path $env:GITHUB_WORKSPACE (Join-Path $expected 'Jabber.dll')
+          if (-not (Test-Path $dll)) {
+            Write-Host "нет $dll — ищем по всему дереву:"
+            $found = Get-ChildItem -Path . -Depth 4 -Recurse -Filter Jabber.dll -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -eq 'Jabber.dll' } |
+              Select-Object -First 1
+            if (-not $found) {
+              Get-ChildItem -Path . -Depth 4 -Recurse -ErrorAction SilentlyContinue |
+                Where-Object { $_.Extension -in '.dll', '.mir' } |
+                Select-Object -First 40 -ExpandProperty FullName
+              $host.SetShouldExit(1)
+            }
+            $dll = $found.FullName
+          }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Copy-Item $dll out\
+          Write-Host "collected: $dll"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jabber-${{ matrix.platform }}
+          path: out\Jabber.dll
+          if-no-files-found: error
