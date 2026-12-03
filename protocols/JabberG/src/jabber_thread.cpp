@@ -773,7 +773,7 @@ void CJabberProto::OnProcessFailure(const TiXmlElement *node, ThreadData *info)
 	// failure xmlns=\"urn:ietf:params:xml:ns:xmpp-sasl\"
 	const char *type = XmlGetAttr(node, "xmlns");
 	if (!mir_strcmp(type, JABBER_FEAT_SASL) || !mir_strcmp(type, JABBER_FEAT_SASL2)) {
-		m_arAuthMechs.remove(0L);
+		m_arAuthMechs.remove(0);
 		PerformAuthentication(info);
 	}
 }

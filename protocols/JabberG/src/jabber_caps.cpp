@@ -270,7 +270,7 @@ JabberCapsBits CJabberProto::GetResourceCapabilities(const char *jid, pResourceS
 
 	// no XEP-0115: send a query each time it's needed
 	switch (r->m_dwDiscoInfoRequestTime) {
-	case -1:
+	case uint32_t(-1):
 		return r->m_jcbCachedCaps;
 
 	case 0:
@@ -408,7 +408,7 @@ void CJabberProto::UpdateFeatHash()
 	uint8_t hash[MIR_SHA1_HASH_SIZE];
 	mir_sha1_hash((uint8_t *)feat_buf.c_str(), feat_buf.GetLength(), hash);
 	ptrA szHash(mir_base64_encode(&hash, sizeof(hash)));
-	m_szFeaturesCrc = szHash;
+	m_szFeaturesCrc = szHash.get();
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////

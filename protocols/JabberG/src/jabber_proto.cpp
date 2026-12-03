@@ -834,7 +834,7 @@ HANDLE CJabberProto::SendFile(MCONTACT hContact, const wchar_t *szDescription, w
 	JABBER_LIST_ITEM *item = ListGetItemPtr(LIST_ROSTER, jid);
 	if (item == nullptr)
 		if ((item = ListGetItemPtr(LIST_CHATROOM, jid)) == nullptr) {
-			debugLogA("invalid jid passed for a file transfer: %s", jid);
+			debugLogA("invalid jid passed for a file transfer: %s", jid.get());
 			return nullptr;
 		}
 
@@ -1038,8 +1038,8 @@ void __cdecl CJabberProto::GetAwayMsgThread(void *param)
 				for (auto &r : item->arResources)
 					if (r->m_szStatusMessage) {
 						nRes++;
-						strLast = r->m_szStatusMessage;
-						str.AppendFormat("(%s): %s\r\n", r->m_szResourceName, r->m_szStatusMessage);
+						strLast = r->m_szStatusMessage.get();
+						str.AppendFormat("(%s): %s\r\n", r->m_szResourceName.get(), r->m_szStatusMessage.get());
 					}
 
 				if (nRes == 1)

@@ -157,7 +157,7 @@ public:
 	__forceinline Type operator= (Type value)
 	{
       #ifdef _MSC_VER
-		CMDBTraits<sizeof(Type)>::Set(m_szModuleName, m_szSetting, (CMDBTraits<sizeof(Type)>::DBType)value);
+		CMDBTraits<sizeof(Type)>::Set(m_szModuleName, m_szSetting, (typename CMDBTraits<sizeof(Type)>::DBType)value);
 		#else
 		CMDBTraits<sizeof(Type)>::Set(m_szModuleName, m_szSetting, value);
 		#endif

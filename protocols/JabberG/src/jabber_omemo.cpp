@@ -471,7 +471,7 @@ complete:
 		memcpy(id_buf.get() + address->name_len, &address->device_id, sizeof(int32_t));
 
 		ptrA id_str(mir_base64_encode(id_buf, address->name_len + sizeof(int32_t)));
-		return CMStringA("OmemoSignalSession_") + id_str;
+		return CMStringA("OmemoSignalSession_") + id_str.get();
 	}
 
 	int load_session_func(signal_buffer **record, signal_buffer ** /*user_data_storage*/, const signal_protocol_address *address, void *user_data)
@@ -1149,7 +1149,7 @@ complete:
 		if (!jid)
 			return CMStringA();
 
-		return dbGetSuffix(jid, device_id);
+		return dbGetSuffix(jid.get(), device_id);
 	}
 
 	CMStringA omemo_impl::dbGetSuffix(const char *jid, int device_id)
@@ -1164,7 +1164,7 @@ complete:
 		ptrA suffix(mir_base64_encode(jiddev, len + sizeof(int32_t)));
 		mir_free(jiddev);
 
-		return CMStringA(suffix);
+		return CMStringA(suffix.get());
 	}
 
 	int omemo_impl::TOFUAllDevices(MCONTACT hContact)
