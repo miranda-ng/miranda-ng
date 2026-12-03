@@ -129,26 +129,73 @@ void CJabberProto::OnIqResultMamInfo(const TiXmlElement *iqNode, CJabberIqInfo *
 		}
 	}
 
-	// shall we retrieve missing messages?
-	if (pInfo->GetUserData())
+	// Shall we retrieve missing messages? Only for the request that asked for it (jabber_iqid.cpp
+	// tags that one with the instance pointer), and only while the server is actually archiving:
+	// with default='never' the query is guaranteed to come back empty, and the log would then tell
+	// the user the archive has nothing when nothing was ever asked to be stored. Live traffic from
+	// the <always/> list still arrives normally and still moves the cursor.
+	if (pInfo->GetUserData() != nullptr && m_iMamMode != 0)
 		MamRetrieveMissingMessages();
 }
 
+// XEP-0313 replaces the whole preference record on a set: a <prefs> without lists doesn't mean
+// "leave the lists alone", it means "the lists are empty now" -- Prosody rebuilds the record from
+// the element it was given and stores nothing for a list it didn't find. The old code sent an
+// empty <always/> and an empty <never/> by hand, so touching the MAM combobox in our options
+// wiped the per-contact lists another client had set. We have no UI for those lists, so the only
+// honest set left is: read the record, change the one attribute we own, put the rest back.
 void CJabberProto::MamSetMode(int iNewMode)
 {
 	if (!m_bEnableMam)
 		return;
 
-	const char *szMode;
-	switch (iNewMode) {
-	case 0:  szMode = "never"; break;
-	case 1:  szMode = "roster"; break;
-	default: szMode = "always"; break;
-	}
+	// the mode rides along as user data, +1 so that 'never' (0) isn't a null pointer
+	CJabberIqInfo *pReq = AddIQ(&CJabberProto::OnIqMamPrefsPatch, JABBER_IQ_TYPE_GET, nullptr,
+		(void *)(INT_PTR)(iNewMode + 1));
+	m_ThreadInfo->send(XmlNodeIq(pReq) << XCHILDNS("prefs", JABBER_FEAT_MAM));
+}
 
+// Copies one <always>/<never> list over, jid by jid. An absent or empty source list produces no
+// element at all -- the record is being rewritten, and a list we didn't see is one we shouldn't claim.
+static void MamCopyPrefsList(TiXmlElement *prefs, const TiXmlElement *prefsOld, const char *szListName)
+{
+	if (prefsOld == nullptr)
+		return;
+
+	TiXmlElement *dst = nullptr;
+	for (auto *jid : TiXmlFilter(XmlFirstChild(prefsOld, szListName), "jid")) {
+		const char *szJid = jid->GetText();
+		if (szJid == nullptr)
+			continue;
+
+		if (dst == nullptr)
+			dst = XmlAddChildA(prefs, szListName, nullptr);
+		XmlAddChildA(dst, "jid", szJid);
+	}
+}
+
+void CJabberProto::OnIqMamPrefsPatch(const TiXmlElement *iqNode, CJabberIqInfo *pInfo)
+{
+	int nNewMode = (int)(INT_PTR)pInfo->GetUserData() - 1;
+	if (nNewMode < 0 || nNewMode > 2)
+		return;
+
+	const TiXmlElement *prefsOld = nullptr;
+	if (iqNode != nullptr && pInfo->GetIqType() == JABBER_IQ_TYPE_RESULT)
+		prefsOld = XmlFirstChild(iqNode, "prefs");
+	else
+		debugLogA("MAM: the archive preferences couldn't be read, setting the default on its own "
+			"will leave the per-contact lists of other clients empty");
+
+	const char *szMode = (nNewMode == 0) ? "never" : (nNewMode == 1) ? "roster" : "always";
+
+	// a missing `default` is not "unchanged" either -- Prosody reads it as 'always', so it goes in
+	// every time. The response is the same handler the login used, which keeps m_iMamMode in step
+	// with whatever the server agrees to.
 	XmlNodeIq iq(AddIQ(&CJabberProto::OnIqResultMamInfo, JABBER_IQ_TYPE_SET));
-	auto *node = iq << XCHILDNS("prefs", JABBER_FEAT_MAM) << XATTR("default", szMode);
-	node << XCHILD("always"); node << XCHILD("never");
+	auto *prefs = iq << XCHILDNS("prefs", JABBER_FEAT_MAM) << XATTR("default", szMode);
+	MamCopyPrefsList(prefs, prefsOld, "always");
+	MamCopyPrefsList(prefs, prefsOld, "never");
 	m_ThreadInfo->send(iq);
 }
 
@@ -171,11 +218,9 @@ void CJabberProto::MamRetrieveMissingMessages()
 
 	MamChain *chain = new MamChain();
 	chain->nPages = 1;
-	if (szLastId.IsEmpty()) {
+	if (szLastId.IsEmpty())
 		// in this query we need to receive message ids only
 		chain->nKind = MAM_CHAIN_SKIP;
-		m_bMamCreateRead = false;
-	}
 	else {
 		chain->nKind = MAM_CHAIN_LIVE;
 		chain->szAfter = szLastId;
@@ -260,10 +305,8 @@ INT_PTR __cdecl CJabberProto::OnMenuLoadHistory(WPARAM hContact, LPARAM)
 	// load remaining items from server
 	if (m_bJabberOnline) {
 		ptrA jid(getUStringA(hContact, "jid"));
-		if (jid != nullptr) {
-			m_bMamCreateRead = true;
+		if (jid != nullptr)
 			MamSendForm(jid);
-		}
 	}
 	return 0;
 }

@@ -366,7 +366,6 @@ struct CJabberProto : public PROTO<CJabberProto>, public IJabberInterface
 	bool   m_bPepSupported;
 	bool   m_bStreamSent;
 	bool   m_bMamPrefsAvailable;
-	bool   m_bMamCreateRead;
 	bool   m_bMamForeignSidLogged;
 	bool   m_bMamNoIdLogged;
 	int    m_nMamCaughtUp;    // archived messages of the live catch-up, counted in MessageHandleMam
@@ -779,6 +778,7 @@ struct CJabberProto : public PROTO<CJabberProto>, public IJabberInterface
 
 	void       OnIqResultMamInfo(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
 	void       OnIqMamFin(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
+	void       OnIqMamPrefsPatch(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
 
 	void       MamSendForm(const char *pszWith, const char *pszAfter = nullptr);
 	void       MamRetrieveMissingMessages(void);

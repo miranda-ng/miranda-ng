@@ -411,7 +411,15 @@ void CJabberProto::MessageHandleMam(XmppMsg &M)
 		JabberProcessDelay(xmlForwarded, M.msgTime);
 
 		M.bEnableDelivery = false;
-		M.dbei.bRead = m_bMamCreateRead;
+
+		// Whether archived messages arrive read is a property of the query that asked for them, not
+		// of the account: a history download the user started by hand shouldn't flash a thousand
+		// unread events, a catch-up of what came in while we were offline should. It used to be a
+		// member that the history menu latched to true and only the cursor probe ever cleared, so
+		// one click on "Load history" silenced every later catch-up as well -- and until one of
+		// those two ran, the flag was uninitialised memory (the instance is `new`'d, never zeroed),
+		// which decided the read state of the first archived message of a session at random.
+		M.dbei.bRead = bHistoryQuery;
 	}
 
 	// XEP-0359: an id says nothing without its issuer -- `by` names the entity that generated it,
