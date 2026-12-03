@@ -344,13 +344,18 @@ void CJabberProto::MessageHandleMam(XmppMsg &M)
 {
 	if (auto *mamResult = XmlGetChildByTag(M.node, "result", "xmlns", JABBER_FEAT_MAM)) {
 		M.dbei.bRead = true;
-		if (M.szMamMsgId = XmlGetAttr(mamResult, "id"))
-			setString("LastMamId", M.szMamMsgId);
+		M.szMamMsgId = XmlGetAttr(mamResult, "id");
+
+		// Cursor bookkeeping goes first: the skip probe exists to move the live cursor and
+		// nothing else, and it returns below before the message is ever looked at.
+		auto *queryId = XmlGetAttr(mamResult, "queryid");
+		bool bHistoryQuery = queryId != nullptr && !mir_strcmp(queryId, MAM_QUERY_HIST);
+		if (M.szMamMsgId != nullptr && !bHistoryQuery)
+			setString("LastMamId:live", M.szMamMsgId);
 
 		// in this query we need to receive message ids only
-		if (auto *queryId = XmlGetAttr(mamResult, "queryid"))
-			if (!mir_strcmp(queryId, "skip"))
-				return;
+		if (queryId != nullptr && !mir_strcmp(queryId, MAM_QUERY_SKIP))
+			return;
 
 		auto *xmlForwarded = XmlGetChildByTag(mamResult, "forwarded", "xmlns", JABBER_XMLNS_FORWARD);
 		if (auto *xmlMessage = XmlFirstChild(xmlForwarded, "message")) {
@@ -372,6 +377,20 @@ void CJabberProto::MessageHandleMam(XmppMsg &M)
 			if (!mir_strcmpi(szJid, m_szJabberJID)) {
 				M.dbei.bSent = true;
 				std::swap(M.from, to);
+			}
+
+			// A history download must not move the account's live cursor (B3): it walks one
+			// contact backwards through years of traffic, and the account cursor would end up
+			// pointing at the oldest stored stanza -- which the next login then takes as
+			// `after=`, re-downloading or skipping real traffic. Its own progress belongs to a
+			// per-contact key, named after the peer of the archived stanza (M.from, after the
+			// swap above, whichever way the message went).
+			if (bHistoryQuery && M.szMamMsgId != nullptr && M.from != nullptr) {
+				char szPeer[JABBER_MAX_JID_LEN];
+				JabberStripJid(M.from, szPeer, _countof(szPeer));
+				CMStringA szCursorName;
+				szCursorName.Format("LastMamId:%s", szPeer);
+				setString(szCursorName, M.szMamMsgId);
 			}
 		}
 
@@ -408,7 +427,7 @@ void CJabberProto::MessageHandleMam(XmppMsg &M)
 		}
 
 		M.szMamMsgId = szId;
-		setString("LastMamId", M.szMamMsgId);
+		setString("LastMamId:live", M.szMamMsgId);
 		break;
 	}
 }

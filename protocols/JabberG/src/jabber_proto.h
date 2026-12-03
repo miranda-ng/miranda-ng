@@ -767,6 +767,15 @@ struct CJabberProto : public PROTO<CJabberProto>, public IJabberInterface
 
 	//---- jabber_mam.cpp ----------------------------------------------------------------
 
+	// XEP-0313 <queryid>, echoed by the server in every <result> and <fin> of the query it
+	// belongs to. It is the only way an archive result can tell which cursor it is supposed to
+	// advance, and the two used to be one global key (B3). A result whose queryid is missing or
+	// unknown still moves the live cursor: freezing that cursor means re-downloading the whole
+	// archive on every login, which is worse than a stray update.
+	#define MAM_QUERY_SKIP  "skip"   // advance the live cursor, discard the payloads
+	#define MAM_QUERY_LIVE  "live"   // incremental catch-up after login
+	#define MAM_QUERY_HIST  "hist"   // "Load history" of a single contact
+
 	void       OnIqResultMamInfo(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
 	void       OnIqResultRsm(const TiXmlElement *iqNode, CJabberIqInfo *pInfo);
 

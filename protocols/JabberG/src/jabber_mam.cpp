@@ -71,13 +71,22 @@ void CJabberProto::MamSetMode(int iNewMode)
 
 void CJabberProto::MamRetrieveMissingMessages()
 {
-	CMStringA szLastId = getMStringA("LastMamId");
+	CMStringA szLastId = getMStringA("LastMamId:live");
+	if (szLastId.IsEmpty()) {
+		// The cursor used to be a single account-wide key that a per-contact history download
+		// also wrote to (B3), so it could be left pointing at a years-old stanza. Adopt its
+		// value once rather than treat the account as fresh and re-fetch everything; the old
+		// key stays in the database so an older build still finds its cursor.
+		szLastId = getMStringA("LastMamId");
+		if (!szLastId.IsEmpty())
+			setString("LastMamId:live", szLastId);
+	}
 
 	XmlNodeIq iq("set", SerialNext());
 	auto *query = iq << XCHILDNS("query", JABBER_FEAT_MAM);
 
 	if (szLastId.IsEmpty()) {
-		query << XATTR("queryid", "skip");
+		query << XATTR("queryid", MAM_QUERY_SKIP);
 		m_bMamCreateRead = false;
 
 		char buf[100];
@@ -88,6 +97,7 @@ void CJabberProto::MamRetrieveMissingMessages()
 		form << XCHILD("field") << XATTR("var", "end") << XCHILD("value", buf);
 	}
 	else {
+		query << XATTR("queryid", MAM_QUERY_LIVE);
 		auto *set = query << XCHILDNS("set", JABBER_FEAT_RSM);
 		set << XCHILD("max", "1000");
 		set << XCHILD("after", szLastId);
@@ -105,7 +115,7 @@ void CJabberProto::MamSendForm(const char *pszWith, const char *pszAfter)
 	pReq->SetParamsToParse(JABBER_IQ_PARSE_FROM);
 
 	XmlNodeIq iq(pReq);
-	auto *query = iq << XCHILDNS("query", JABBER_FEAT_MAM);
+	auto *query = iq << XCHILDNS("query", JABBER_FEAT_MAM) << XATTR("queryid", MAM_QUERY_HIST);
 
 	auto *form = query << XCHILDNS("x", JABBER_FEAT_DATA_FORMS) << XATTR("type", "submit");
 	form << XCHILD("field") << XATTR("var", "FORM_TYPE") << XATTR("type", "hidden") << XCHILD("value", JABBER_FEAT_MAM);
