@@ -292,21 +292,38 @@ void CJabberProto::OnIqMamFin(const TiXmlElement *iqNode, CJabberIqInfo *pInfo)
 
 INT_PTR __cdecl CJabberProto::OnMenuLoadHistory(WPARAM hContact, LPARAM)
 {
-	if (hContact == 0 || !m_bEnableMam)
+	if (hContact == 0 || !m_bEnableMam || !m_bJabberOnline)
 		return 0;
 
-	// wipe out old history first
-	if (IDYES == MessageBoxW(NULL, TranslateT("Do you want to erase local history before loading it from server?"), m_tszUserName, MB_YESNOCANCEL | MB_ICONQUESTION)) {
-		DB::ECPTR pCursor(DB::Events(hContact));
-		while (pCursor.FetchNext())
-			pCursor.DeleteEvent();
-	}
-
-	// load remaining items from server
-	if (m_bJabberOnline) {
-		ptrA jid(getUStringA(hContact, "jid"));
-		if (jid != nullptr)
-			MamSendForm(jid);
-	}
+	// Loading merges, it no longer replaces. Every archived stanza is looked up in the local
+	// database by its archive id before it is inserted (MessageHandleMam), so asking again for a
+	// conversation the database already holds adds nothing. The request used to begin by deleting
+	// every event of the contact on a Yes/No/Cancel prompt, which destroyed local copies of
+	// messages the server never archived -- and it did that on an answer of 'No' too, the test
+	// being `IDYES ==` with both No and Cancel falling through into the load below. Erasing is a
+	// menu entry of its own now, so it can be read as what it is.
+	ptrA jid(getUStringA(hContact, "jid"));
+	if (jid != nullptr)
+		MamSendForm(jid);
 	return 0;
+}
+
+INT_PTR __cdecl CJabberProto::OnMenuEraseAndLoadHistory(WPARAM hContact, LPARAM)
+{
+	if (hContact == 0 || !m_bEnableMam || !m_bJabberOnline)
+		return 0;
+
+	// The only place in the plugin that throws user data away: it states the loss, offers two
+	// answers, and leaves the safe one highlighted. What it is for is a history an older build
+	// damaged -- archived messages were written under the stanza id and looked up under the
+	// archive id, so each reload appended a second copy of the conversation, and no dedup can
+	// pair those rows afterwards because they were stored under different ids.
+	if (MessageBoxW(nullptr, TranslateT("Local history of this contact will be deleted and loaded from the server again.\n\nMessages that were never archived will be lost, the server cannot return them."), m_tszUserName, MB_OKCANCEL | MB_ICONWARNING | MB_DEFBUTTON2) != IDOK)
+		return 0;
+
+	DB::ECPTR pCursor(DB::Events(hContact));
+	while (pCursor.FetchNext())
+		pCursor.DeleteEvent();
+
+	return OnMenuLoadHistory(hContact, 0);
 }

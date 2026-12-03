@@ -43,6 +43,7 @@ static HGENMENU g_hMenuAddBookmark;
 static HGENMENU g_hMenuLogin;
 static HGENMENU g_hMenuRefresh;
 static HGENMENU g_hMenuCommands;
+static HGENMENU g_hMenuEraseHistory;
 static HGENMENU g_hMenuSendNote;
 static HGENMENU g_hMenuResourcesRoot;
 static HGENMENU g_hMenuResourcesActive;
@@ -85,6 +86,7 @@ static INT_PTR JabberMenuHandleDirectPresence(WPARAM hContact, LPARAM lParam, LP
 static int JabberPrebuildContactMenu(WPARAM hContact, LPARAM lParam)
 {
 	Menu_ShowItem(g_hMenuCommands, false);
+	Menu_ShowItem(g_hMenuEraseHistory, false);
 	Menu_ShowItem(g_hMenuSendNote, false);
 	Menu_ShowItem(g_hMenuLogin, false);
 	Menu_ShowItem(g_hMenuRefresh, false);
@@ -154,6 +156,17 @@ void CJabberProto::GlobalMenuInit()
 	g_hMenuCommands = Menu_AddContactMenuItem(&mi);
 	CreateServiceFunction(mi.pszService, GlobalService<&CJabberProto::ContactMenuRunCommands>);
 
+	// The destructive twin of the core "Load server history" item, which only merges. Separate
+	// from it and placed right after it, so that destroying local history takes a deliberate
+	// second entry rather than a Yes button on the ordinary one.
+	SET_UID(mi, 0x4b2cb4fa, 0xe858, 0x4584, 0xbf, 0xf5, 0x22, 0x62, 0x19, 0xb4, 0xd1, 0x6b);
+	mi.pszService = "Jabber/EraseAndLoadHistory";
+	mi.name.a = LPGEN("Erase history and reload from server");
+	mi.position = -200001003;
+	mi.hIcolibItem = Skin_GetIconHandle(SKINICON_OTHER_DELETE);
+	g_hMenuEraseHistory = Menu_AddContactMenuItem(&mi);
+	CreateServiceFunction(mi.pszService, GlobalService<&CJabberProto::OnMenuEraseAndLoadHistory>);
+
 	//////////////////////////////////////////////////////////////////////////////////////
 	// Direct Presence
 
@@ -215,6 +228,7 @@ void g_MenuUninit(void)
 	Menu_RemoveItem(g_hMenuLogin);
 	Menu_RemoveItem(g_hMenuRefresh);
 	Menu_RemoveItem(g_hMenuAddBookmark);
+	Menu_RemoveItem(g_hMenuEraseHistory);
 
 	WindowList_Destroy(hDialogsList);
 }
@@ -239,8 +253,10 @@ int CJabberProto::OnPrebuildContactMenu(WPARAM hContact, LPARAM)
 	for (int i = 0; i < _countof(PresenceModeArray); i++)
 		Menu_ModifyItem(g_hMenuDirectPresence[i + 1], nullptr, Skin_GetProtoIcon(m_szModuleName, PresenceModeArray[i].mode));
 
-	if (m_ThreadInfo && (m_ThreadInfo->jabberServerCaps & JABBER_CAPS_MAM))
+	if (m_ThreadInfo && (m_ThreadInfo->jabberServerCaps & JABBER_CAPS_MAM)) {
 		Menu_ShowItem(GetMenuItem(PROTO_MENU_LOAD_HISTORY), true);
+		Menu_ShowItem(g_hMenuEraseHistory, m_bEnableMam);
+	}
 
 	if (bIsChatRoom) {
 		ptrA roomid(ContactToJID(hContact));
