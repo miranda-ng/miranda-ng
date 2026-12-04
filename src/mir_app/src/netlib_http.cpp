@@ -139,7 +139,7 @@ static void DumpHttpBody(HNETLIBCONN nlc, const CMStringA &body, int flags, bool
 {
 	int dumpflags = MSG_NOTITLE | ((flags & NLHRF_DUMPASTEXT) ? MSG_DUMPASTEXT : 0);
 
-	if (flags & (NLHRF_NODUMP | NLHRF_NODUMPSEND))
+	if (flags & (NLHRF_NODUMP | (bSend ? NLHRF_NODUMPSEND : 0)))
 		dumpflags |= MSG_NODUMP;
 	else if (flags & NLHRF_DUMPPROXY)
 		dumpflags |= MSG_DUMPPROXY;
