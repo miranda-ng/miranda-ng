@@ -32,6 +32,11 @@ COdnoklassnikiProto::COdnoklassnikiProto(const char *szModuleName, const wchar_t
 
 	CreateProtoService(PS_OFFLINEFILE, &COdnoklassnikiProto::SvcOfflineFile);
 
+	CreateDirectoryTreeW(GetAvatarPath());
+	CreateProtoService(PS_GETAVATARINFO, &COdnoklassnikiProto::GetAvatarInfo);
+	CreateProtoService(PS_GETAVATARCAPS, &COdnoklassnikiProto::GetAvatarCaps);
+	CreateProtoService(PS_GETMYAVATAR, &COdnoklassnikiProto::GetMyAvatar);
+
 	HookProtoEvent(ME_OPT_INITIALISE, &COdnoklassnikiProto::OnOptionsInit);
 	HookProtoEvent(ME_GC_EVENT, &COdnoklassnikiProto::GcEventHook);
 
@@ -67,6 +72,7 @@ MCONTACT COdnoklassnikiProto::FindUser(const char *uid)
 	for (auto &hContact : AccContacts())
 		if (!isChatRoom(hContact) && getMStringA(hContact, DB_KEY_ID) == uid)
 			return hContact;
+
 	return 0;
 }
 
@@ -128,7 +134,7 @@ INT_PTR COdnoklassnikiProto::GetCaps(int type, MCONTACT)
 	case PFLAGNUM_2:
 		return PF2_ONLINE;
 	case PFLAGNUM_4:
-		return PF4_IMSENDOFFLINE | PF4_OFFLINEFILES | PF4_SERVERMSGID;
+		return PF4_AVATARS | PF4_IMSENDOFFLINE | PF4_OFFLINEFILES | PF4_SERVERMSGID;
 	case PFLAG_UNIQUEIDTEXT:
 		return (INT_PTR)TranslateT("User ID");
 	}

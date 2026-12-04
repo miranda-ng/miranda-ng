@@ -27,6 +27,7 @@
   </ImportGroup>
   <ItemGroup>
     <ClCompile Include="src\api.cpp" />
+    <ClCompile Include="src\avatars.cpp" />
     <ClCompile Include="src\chats.cpp" />
     <ClCompile Include="src\files.cpp" />
     <ClCompile Include="src\main.cpp" />

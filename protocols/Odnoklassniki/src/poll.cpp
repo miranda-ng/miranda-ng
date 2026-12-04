@@ -118,12 +118,16 @@ bool COdnoklassnikiProto::Login()
 	mir_cslock lck(m_csSession);
 	m_szSessionKey = reply.root["session_key"].as_string().c_str();
 	m_szSessionSecret = reply.root["session_secret_key"].as_string().c_str();
+
 	CMStringA szServer(reply.root["api_server"].as_string().c_str());
 	if (!szServer.IsEmpty())
 		m_szApiServer = szServer;
+
 	CMStringA szUid(reply.root["uid"].as_string().c_str());
-	if (!szUid.IsEmpty())
+	if (!szUid.IsEmpty()) {
 		m_szMyUid = szUid;
+		setString(DB_KEY_ID, szUid);
+	}
 
 	if (m_szSessionKey.IsEmpty() || m_szSessionSecret.IsEmpty()) {
 		debugLogA("login returned no session");
@@ -152,6 +156,10 @@ void COdnoklassnikiProto::ServerThread(void *)
 	int iOldStatus = m_iStatus;
 	m_iStatus = ID_STATUS_ONLINE;
 	ProtoBroadcastAck(0, ACKTYPE_STATUS, ACKRESULT_SUCCESS, (HANDLE)iOldStatus, m_iStatus);
+
+	std::vector<CMStringA> uids;
+	uids.push_back(m_szMyUid);
+	ResolveUsers(uids);
 
 	LoadFriends();
 	PollConversations();
@@ -193,7 +201,7 @@ void COdnoklassnikiProto::ResolveUsers(const std::vector<CMStringA> &uids)
 
 		std::map<CMStringA, CMStringA> params;
 		params["uids"] = szList;
-		params["fields"] = "uid,first_name,last_name,online";
+		params["fields"] = "uid,first_name,last_name,online,pic128max,birthday,bio";
 		params["emptyPictures"] = "false";
 		auto reply = Call("api/users/getInfo", params);
 		if (!reply)
@@ -213,13 +221,38 @@ void COdnoklassnikiProto::ResolveUsers(const std::vector<CMStringA> &uids)
 				m_names[uid] = wszName;
 			}
 
-			MCONTACT hContact = FindUser(uid);
-			if (hContact == 0)
+			MCONTACT hContact;
+			if (uid == m_szMyUid)
+				hContact = 0;
+			else if ((hContact = FindUser(uid)) == 0)
 				continue;
 
 			setWString(hContact, "Nick", wszName);
 			setWString(hContact, "FirstName", wszFirst);
 			setWString(hContact, "LastName", wszLast);
+
+			std::string szAvatar(getMStringA(hContact, "Avatar")), szPic(it["pic128max"].as_string());
+			if (!szAvatar.empty() && szPic.empty())
+				delSetting(hContact, "Avatar");
+			else if (szAvatar != szPic) {
+				setString(hContact, "Avatar", szPic.c_str());
+
+				if (!hContact)
+					ReportSelfAvatarChanged();
+				else {
+					db_set_b(hContact, "ContactPhoto", "NeedUpdate", 1);
+					ProtoBroadcastAck(hContact, ACKTYPE_AVATAR, ACKRESULT_STATUS, nullptr, 0);
+				}
+			}
+
+			if (it["birthdaySet"].as_bool()) {
+				std::string szBirthday(it["birthday"].as_string());
+				if (!szBirthday.empty()) {
+					int yy, mm, dd;
+					if (3 == sscanf(szBirthday.c_str(), "%d-%d-%d", &yy, &mm, &dd))
+						Contact::SetBirthday(hContact, dd, mm, yy, m_szModuleName);
+				}
+			}
 
 			// "online" is absent or OFFLINE when away, else the kind of device (WEB, MOBILE...)
 			CMStringA szOnline(it["online"].as_string().c_str());

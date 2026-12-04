@@ -65,6 +65,13 @@ class COdnoklassnikiProto : public PROTO<COdnoklassnikiProto>
 	OkReply Batch(const CMStringA &szMethodsJson);
 	bool UploadPhoto(const wchar_t *pwszFile, CMStringA &szToken);
 
+	// avatars
+	bool GetDbAvatarInfo(PROTO_AVATAR_INFORMATION &pai);
+
+	INT_PTR __cdecl GetAvatarInfo(WPARAM, LPARAM);
+	INT_PTR __cdecl GetAvatarCaps(WPARAM, LPARAM);
+	INT_PTR __cdecl GetMyAvatar(WPARAM, LPARAM);
+
 	// poll.cpp
 	void __cdecl ServerThread(void *);
 	bool Login();
