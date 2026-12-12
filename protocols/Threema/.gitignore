@@ -1,0 +1,4 @@
+# AI-assisted (Claude, Anthropic).
+/bridge/target/
+/libthreema/
+/.threema-desktop/

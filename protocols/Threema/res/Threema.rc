@@ -1,0 +1,61 @@
+// AI-assisted (Claude, Anthropic).
+//
+#include "..\src\resource.h"
+#include "winres.h"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+#pragma code_page(1252)
+
+/////////////////////////////////////////////////////////////////////////////
+// Icon (neutral, original motif - not a brand logo)
+
+IDI_THREEMA             ICON                    "threema.ico"
+
+/////////////////////////////////////////////////////////////////////////////
+// Dialogs
+
+IDD_LINK DIALOGEX 0, 0, 260, 300
+STYLE DS_SETFONT | DS_MODALFRAME | DS_FIXEDSYS | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Link Threema device"
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+    CONTROL         "",IDC_QRPIC,"Static",SS_BITMAP | SS_CENTERIMAGE | SS_REALSIZEIMAGE,7,7,246,246
+    CONTROL         "",IDC_EMOJI,"Static",SS_OWNERDRAW | NOT WS_VISIBLE,7,7,246,246
+    CTEXT           "",IDC_LINK_STATUS,7,258,246,24
+    DEFPUSHBUTTON   "Cancel",IDCANCEL,104,282,50,14
+END
+
+IDD_ACCMGR DIALOGEX 0, 0, 200, 110
+STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
+EXSTYLE WS_EX_CONTROLPARENT
+FONT 8, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    GROUPBOX        "Device link",IDC_STATIC,7,4,186,58
+    LTEXT           "",IDC_IDENTITY,15,16,170,10
+    CONTROL         "Use sandbox servers",IDC_SANDBOX,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,28,170,10
+    PUSHBUTTON      "Link device...",IDC_LINK,15,42,80,14
+    PUSHBUTTON      "Unlink",IDC_UNLINK,105,42,80,14
+    GROUPBOX        "Settings",IDC_STATIC,7,64,186,42
+    LTEXT           "Default group:",IDC_STATIC,15,76,70,8
+    EDITTEXT        IDC_GROUP,90,74,95,13,ES_AUTOHSCROLL
+    LTEXT           "Device label:",IDC_STATIC,15,91,70,8
+    EDITTEXT        IDC_DEVICE_LABEL,90,89,95,13,ES_AUTOHSCROLL
+END
+
+IDD_OPTIONS DIALOGEX 0, 0, 305, 140
+STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
+EXSTYLE WS_EX_CONTROLPARENT
+FONT 8, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    GROUPBOX        "Device link",IDC_STATIC,7,4,291,58
+    LTEXT           "",IDC_IDENTITY,15,16,270,10
+    CONTROL         "Use sandbox servers",IDC_SANDBOX,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,15,28,270,10
+    PUSHBUTTON      "Link device...",IDC_LINK,15,42,80,14
+    PUSHBUTTON      "Unlink",IDC_UNLINK,105,42,80,14
+    GROUPBOX        "Settings",IDC_STATIC,7,64,291,42
+    LTEXT           "Default group:",IDC_STATIC,15,76,70,8
+    EDITTEXT        IDC_GROUP,90,74,200,13,ES_AUTOHSCROLL
+    LTEXT           "Device label:",IDC_STATIC,15,91,70,8
+    EDITTEXT        IDC_DEVICE_LABEL,90,89,200,13,ES_AUTOHSCROLL
+    LTEXT           "Based on libthreema (Threema Desktop 2.0). Supported: 1:1 text messages; groups, files and avatars are not supported yet.",IDC_STATIC,7,112,291,20
+END

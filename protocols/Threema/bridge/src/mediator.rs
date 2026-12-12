@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright © 2026 Miranda NG team
+// AI-assisted (Claude, Anthropic). Based on libthreema (Threema GmbH, AGPL-3.0-only).
+//
+// Workaround for the mediator WebSocket URL built by libthreema.
+//
+// The URL path contains the hex-encoded protobuf `ClientUrlInfo`, whose `server_group` must be the
+// server group string exactly as assigned (e.g. "4a", see md-d2m.proto). libthreema
+// (`D2mProtocol::new`) formats the parsed `ChatServerGroup(u8)` with `u8::to_string()`, i.e. as a
+// decimal number ("74" instead of "4a"). Threema Desktop sends the original string, so we replace
+// the value in the URL with the original string from `EssentialData` / the stored profile.
+
+use anyhow::Context as _;
+use data_encoding::{HEXLOWER, HEXLOWER_PERMISSIVE};
+use libthreema::protobuf::d2m::ClientUrlInfo;
+use prost::Message as _;
+
+/// Returns `url` with the `server_group` of the embedded `ClientUrlInfo` set to `server_group`.
+pub fn fix_mediator_url(url: &str, server_group: &str) -> anyhow::Result<String> {
+    let (base, client_url_info) = url.rsplit_once('/').context("Unexpected mediator URL format")?;
+    let bytes = HEXLOWER_PERMISSIVE
+        .decode(client_url_info.as_bytes())
+        .context("Unexpected mediator URL format (client-url-info is not hex)")?;
+    let mut info = ClientUrlInfo::decode(bytes.as_slice()).context("Invalid client-url-info in mediator URL")?;
+    if info.server_group != server_group {
+        tracing::debug!(
+            libthreema = %info.server_group,
+            expected = %server_group,
+            "Correcting server group in mediator URL"
+        );
+        info.server_group = server_group.to_owned();
+    }
+    Ok(format!("{base}/{}", HEXLOWER.encode(&info.encode_to_vec())))
+}
+
+#[cfg(test)]
+mod tests {
+    use libthreema::d2m::D2mProtocol;
+
+    use super::*;
+    use crate::profile::Profile;
+
+    fn server_group_of(url: &str) -> String {
+        let (_, hex) = url.rsplit_once('/').unwrap();
+        ClientUrlInfo::decode(HEXLOWER_PERMISSIVE.decode(hex.as_bytes()).unwrap().as_slice())
+            .unwrap()
+            .server_group
+    }
+
+    #[test]
+    fn server_group_is_sent_as_assigned() {
+        let profile = Profile {
+            environment: "sandbox".to_owned(),
+            identity: "TESTAAAA".to_owned(),
+            client_key: "01".repeat(32),
+            server_group: "4a".to_owned(),
+            device_group_key: "02".repeat(32),
+            d2m_device_id: 1,
+            csp_device_id: 2,
+            device_cookie: String::new(),
+            nickname: String::new(),
+            registered: false,
+        };
+        let context = profile.to_config().unwrap().d2m_context().unwrap();
+        let (_, url) = D2mProtocol::new(context);
+
+        // Documents the libthreema behaviour this module works around
+        assert_eq!(server_group_of(&url), "74");
+
+        let fixed = fix_mediator_url(&url, &profile.server_group).unwrap();
+        assert_eq!(server_group_of(&fixed), "4a");
+        // Everything except the client-url-info stays the same
+        assert_eq!(fixed.rsplit_once('/').unwrap().0, url.rsplit_once('/').unwrap().0);
+    }
+}

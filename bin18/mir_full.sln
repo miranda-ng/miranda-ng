@@ -443,6 +443,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "KICQ", "..\protocols\KICQ\K
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Odnoklassniki", "..\protocols\Odnoklassniki\Odnoklassniki.vcxproj", "{2F6B8C43-9D17-4E2A-B5C8-71A3E0D49F26}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Threema", "..\protocols\Threema\Threema.vcxproj", "{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Win32 = Debug|Win32
@@ -2015,6 +2017,14 @@ Global
 		{2F6B8C43-9D17-4E2A-B5C8-71A3E0D49F26}.Release|Win32.Build.0 = Release|Win32
 		{2F6B8C43-9D17-4E2A-B5C8-71A3E0D49F26}.Release|x64.ActiveCfg = Release|x64
 		{2F6B8C43-9D17-4E2A-B5C8-71A3E0D49F26}.Release|x64.Build.0 = Release|x64
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Debug|Win32.ActiveCfg = Debug|Win32
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Debug|Win32.Build.0 = Debug|Win32
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Debug|x64.ActiveCfg = Debug|x64
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Debug|x64.Build.0 = Debug|x64
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Release|Win32.ActiveCfg = Release|Win32
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Release|Win32.Build.0 = Release|Win32
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Release|x64.ActiveCfg = Release|x64
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -2147,6 +2157,7 @@ Global
 		{AEFE659D-F4AE-456E-8E6F-9E47449E6D12} = {A035B524-0F2D-45D0-BCF2-3C20279C77E2}
 		{8A3F2C61-5D4E-4B7A-9E1F-0C6D2B83A4F5} = {A035B524-0F2D-45D0-BCF2-3C20279C77E2}
 		{2F6B8C43-9D17-4E2A-B5C8-71A3E0D49F26} = {A035B524-0F2D-45D0-BCF2-3C20279C77E2}
+		{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15} = {A035B524-0F2D-45D0-BCF2-3C20279C77E2}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {29A0C2A8-07A4-4A8B-8BED-8F7D024013D6}
