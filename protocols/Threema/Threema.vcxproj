@@ -1,0 +1,167 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- AI-assisted (Claude, Anthropic). -->
+<Project DefaultTargets="Build" ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{3B8E1F27-5C64-4A1D-8F0E-7A2D9C4B6E15}</ProjectGuid>
+    <ProjectName>Threema</ProjectName>
+  </PropertyGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(ProjectDir)..\..\build\vc.common\plugin.props" />
+  </ImportGroup>
+  <PropertyGroup>
+    <RustTarget Condition="'$(Platform)'=='x64'">x86_64-pc-windows-msvc</RustTarget>
+    <RustTarget Condition="'$(Platform)'=='Win32'">i686-pc-windows-msvc</RustTarget>
+    <RustLibDir>$(ProjectDir)bridge\target\$(RustTarget)\release</RustLibDir>
+  </PropertyGroup>
+  <!-- Locate cargo even if Visual Studio was started before Rust was installed (PATH not yet
+       updated). Can be overridden with /p:CargoExe=... -->
+  <PropertyGroup>
+    <CargoExe Condition="'$(CargoExe)'=='' and '$(CARGO_HOME)'!='' and Exists('$(CARGO_HOME)\bin\cargo.exe')">$(CARGO_HOME)\bin\cargo.exe</CargoExe>
+    <CargoExe Condition="'$(CargoExe)'=='' and Exists('$(USERPROFILE)\.cargo\bin\cargo.exe')">$(USERPROFILE)\.cargo\bin\cargo.exe</CargoExe>
+    <CargoExe Condition="'$(CargoExe)'==''">cargo.exe</CargoExe>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+    </ClCompile>
+    <Link>
+      <AdditionalLibraryDirectories>$(RustLibDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <!-- Content-based change detection. Copied or unpacked files can keep timestamps that are older
+       than the last build (ZIP archives store local time without a time zone), so neither MSBuild
+       nor cargo would notice the change. We hash all sources; if the hash differs from the last
+       successful build, the sources are touched so that both rebuild them. -->
+  <PropertyGroup>
+    <ThreemaHashFile>$(ProjectDir)bridge\target\threema-sources-$(Platform)-$(Configuration).hash</ThreemaHashFile>
+  </PropertyGroup>
+  <Target Name="ThreemaDetectSourceChanges" BeforeTargets="PreBuildEvent;ResourceCompile;ClCompile;BuildThreemaBridge" Condition="'$(DesignTimeBuild)'!='true'">
+    <ItemGroup>
+      <ThreemaSource Include="$(ProjectDir)src\*.*;$(ProjectDir)res\*.*;$(ProjectDir)bridge\src\*.rs;$(ProjectDir)bridge\include\*.h;$(ProjectDir)bridge\build.rs;$(ProjectDir)bridge\Cargo.toml;$(ProjectDir)bridge\Cargo.lock" />
+    </ItemGroup>
+    <GetFileHash Files="@(ThreemaSource)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="ThreemaSourceHashed" />
+    </GetFileHash>
+    <PropertyGroup>
+      <ThreemaSourceHash>@(ThreemaSourceHashed->'%(Filename)%(Extension)=%(FileHash)', ';')</ThreemaSourceHash>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(ThreemaHashFile)" Condition="Exists('$(ThreemaHashFile)')">
+      <Output TaskParameter="Lines" ItemName="ThreemaPreviousHashLines" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <ThreemaPreviousHash>@(ThreemaPreviousHashLines, ';')</ThreemaPreviousHash>
+    </PropertyGroup>
+    <Message Importance="high" Condition="'$(ThreemaSourceHash)'!='$(ThreemaPreviousHash)'"
+             Text="Threema: source contents changed since the last build, forcing recompilation." />
+    <Touch Condition="'$(ThreemaSourceHash)'!='$(ThreemaPreviousHash)'" Files="@(ThreemaSource)" />
+  </Target>
+  <Target Name="ThreemaStoreSourceHash" AfterTargets="Build" Condition="'$(DesignTimeBuild)'!='true' and '$(ThreemaSourceHash)'!=''">
+    <MakeDir Directories="$(ProjectDir)bridge\target" />
+    <WriteLinesToFile File="$(ThreemaHashFile)" Lines="$(ThreemaSourceHash)" Overwrite="true" />
+  </Target>
+  <!-- "Clean"/"Rebuild" also cleans the Rust bridge (libthreema itself stays cached) -->
+  <Target Name="ThreemaCleanBridge" AfterTargets="Clean" Condition="'$(DesignTimeBuild)'!='true'">
+    <Delete Files="$(ThreemaHashFile)" />
+    <Exec Command="&quot;$(CargoExe)&quot; clean --release --target $(RustTarget) -p threema-bridge"
+          WorkingDirectory="$(ProjectDir)bridge" ContinueOnError="true" Condition="Exists('$(ProjectDir)bridge\target')" />
+  </Target>
+  <!-- Builds the Rust bridge (libthreema) before compiling, with readable errors for missing tools -->
+  <Target Name="BuildThreemaBridge" BeforeTargets="ClCompile" Condition="'$(DesignTimeBuild)'!='true'">
+    <Error Condition="!Exists('$(ProjectDir)libthreema\lib\Cargo.toml')"
+           Text="libthreema is missing. Run protocols\Threema\fetch_libthreema.cmd once, then build again." />
+
+    <Exec Command="&quot;$(CargoExe)&quot; --version" EchoOff="true" IgnoreExitCode="true"
+          StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="ThreemaCargoExitCode" />
+    </Exec>
+    <Error Condition="'$(ThreemaCargoExitCode)'!='0'"
+           Text="Rust (cargo) was not found. Install Rust with the MSVC toolchain from https://rustup.rs, then restart Visual Studio so that the new PATH is picked up." />
+
+    <!-- cargo needs rustc: prefer the one next to cargo.exe, then RUSTC, then PATH -->
+    <PropertyGroup>
+      <ThreemaCargoDir>$([System.IO.Path]::GetDirectoryName('$(CargoExe)'))</ThreemaCargoDir>
+      <ThreemaRustcExe Condition="'$(ThreemaCargoDir)'!='' and Exists('$(ThreemaCargoDir)\rustc.exe')">$(ThreemaCargoDir)\rustc.exe</ThreemaRustcExe>
+      <ThreemaRustcExe Condition="'$(ThreemaRustcExe)'=='' and '$(RUSTC)'!=''">$(RUSTC)</ThreemaRustcExe>
+      <ThreemaRustcExe Condition="'$(ThreemaRustcExe)'==''">rustc.exe</ThreemaRustcExe>
+    </PropertyGroup>
+    <Exec Command="&quot;$(ThreemaRustcExe)&quot; -vV" EchoOff="true" IgnoreExitCode="true"
+          StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="ThreemaRustcExitCode" />
+    </Exec>
+    <Error Condition="'$(ThreemaRustcExitCode)'!='0'"
+           Text="cargo was found ($(CargoExe)), but the Rust compiler rustc was not. If you unpacked a standalone Rust archive (.tar.xz), copy the contents of its folders 'rustc', 'cargo' and 'rust-std-$(RustTarget)' into ONE folder and add its 'bin' subfolder to PATH. Alternatively use the .msi installer or rustup (https://rustup.rs). Restart Visual Studio afterwards." />
+
+    <!-- The standard library for the target must be installed in rustc's sysroot -->
+    <Exec Command="&quot;$(ThreemaRustcExe)&quot; --print sysroot" EchoOff="true" ConsoleToMSBuild="true"
+          StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="ThreemaRustSysrootRaw" />
+    </Exec>
+    <PropertyGroup>
+      <ThreemaRustSysroot>$(ThreemaRustSysrootRaw.Trim())</ThreemaRustSysroot>
+      <ThreemaRustStdDir>$(ThreemaRustSysroot)\lib\rustlib\$(RustTarget)\lib</ThreemaRustStdDir>
+    </PropertyGroup>
+    <Error Condition="'$(ThreemaRustSysroot)'!='' and !Exists('$(ThreemaRustStdDir)')"
+           Text="The Rust standard library for $(RustTarget) is not installed in the rustc sysroot ($(ThreemaRustSysroot)). With rustup run 'rustup target add $(RustTarget)'. With a standalone .tar.xz archive copy the folder 'rust-std-$(RustTarget)\lib\rustlib\$(RustTarget)' to '$(ThreemaRustSysroot)\lib\rustlib\'." />
+
+    <Exec Condition="'$(PROTOC)'==''" Command="where protoc" EchoOff="true" IgnoreExitCode="true"
+          StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ExitCode" PropertyName="ThreemaProtocExitCode" />
+    </Exec>
+    <Error Condition="'$(PROTOC)'=='' and '$(ThreemaProtocExitCode)'!='0'"
+           Text="protoc (Protocol Buffers compiler) was not found. Install it (e.g. 'winget install protobuf') and restart Visual Studio, or set the environment variable PROTOC to the full path of protoc.exe." />
+    <Error Condition="'$(PROTOC)'!='' and !Exists('$(PROTOC)')"
+           Text="The environment variable PROTOC points to a file that does not exist: $(PROTOC)" />
+
+    <Message Importance="high" Text="Building Rust bridge (libthreema) for $(RustTarget)..." />
+    <Exec Command="&quot;$(CargoExe)&quot; build --release --target $(RustTarget)" WorkingDirectory="$(ProjectDir)bridge"
+          EnvironmentVariables="RUSTC=$(ThreemaRustcExe)" />
+  </Target>
+  <ItemGroup>
+    <ClCompile Include="src\link.cpp" />
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\options.cpp" />
+    <ClCompile Include="src\proto.cpp" />
+    <ClCompile Include="src\server.cpp" />
+    <ClCompile Include="src\stdafx.cxx">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClInclude Include="bridge\include\threema_bridge.h" />
+    <ClInclude Include="src\proto.h" />
+    <ClInclude Include="src\resource.h" />
+    <ClInclude Include="src\stdafx.h" />
+    <ClInclude Include="src\version.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\libs\libjson\libjson.vcxproj">
+      <Project>{f6a9340e-b8d9-4c75-be30-47dc66d0abc7}</Project>
+    </ProjectReference>
+    <ProjectReference Include="..\..\libs\libqrencode\libqrencode.vcxproj">
+      <Project>{4d3554de-6e14-4f94-a909-a4b19151a47e}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="res\Threema.rc" />
+    <ResourceCompile Include="res\version.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="res\threema.ico" />
+  </ItemGroup>
+</Project>
