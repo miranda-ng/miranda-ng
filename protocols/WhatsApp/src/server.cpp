@@ -304,7 +304,12 @@ void WhatsAppProto::SendUsync(const LIST<char> &jids, void *pUserInfo)
 	*pNode1 << CHAR_PARAM("sid", GenerateMessageId()) << CHAR_PARAM("mode", "query") << CHAR_PARAM("last", "true")
 		<< CHAR_PARAM("index", "0") << CHAR_PARAM("context", "message");
 
-	pNode1->addChild("query")->addChild("devices")->addAttr("version", "2");
+	auto *pQuery = pNode1->addChild("query");
+	pQuery->addChild("devices")->addAttr("version", "2");
+	// Request the PN <-> LID mapping together with the device list.
+	// WhatsApp Web clients use the LID USync protocol for this purpose.
+	pQuery->addChild("lid");
+
 	auto *pList = pNode1->addChild("list");
 	for (auto &it : jids)
 		pList->addChild("user")->addAttr("jid", it);

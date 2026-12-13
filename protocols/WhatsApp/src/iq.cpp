@@ -138,10 +138,32 @@ void WhatsAppProto::OnIqGetUsync(const WANode &node, void *pUserInfo)
 		pUser->bDeviceInit = true;
 		pUser->arDevices.destroy();
 
-		if (auto *pList = nUser->getChild("devices")->getChild("device-list"))
-			for (auto &it : pList->getChildren())
-				if (it->title == "device")
-					pUser->arDevices.insert(new WAJid(pszJid, it->getAttrInt("id")));
+		// The LID protocol returns the user's linked identity in <lid val="..."/>.
+		// Store the mapping on the PN contact before constructing device JIDs.
+		if (auto *pLid = nUser->getChild("lid")) {
+			if (auto *pszLid = pLid->getAttr("val")) {
+				WAJid lid(pszLid);
+				if (!lid.user.IsEmpty())
+					SetLid(pUser, lid.user);
+			}
+		}
+
+		if (auto *pDevices = nUser->getChild("devices")) {
+			if (auto *pList = pDevices->getChild("device-list")) {
+				for (auto &it : pList->getChildren()) {
+					if (it->title != "device")
+						continue;
+
+					int deviceId = it->getAttrInt("id");
+					if (pUser->lid) {
+						CMStringA szLid;
+						szLid.Format("%lld", pUser->lid);
+						pUser->arDevices.insert(new WAJid(szLid, deviceId, 1));
+					}
+					else pUser->arDevices.insert(new WAJid(pszJid, deviceId));
+				}
+			}
+		}
 
 		for (auto &it : pUser->arDevices) {
 			auto blob = getBlob(MSignalSession(it->user, it->device).getSetting());
