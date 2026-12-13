@@ -174,6 +174,8 @@ void MessageView::LayoutMessage(ChatMessage &msg, float maxBubble)
 {
 	msg.layoutMaxWidth = maxBubble;
 	msg.layout.reset();
+	msg.senderLayout.reset();
+	msg.senderH = 0;
 
 	if (msg.file) {
 		LayoutFileMessage(msg, maxBubble);
@@ -201,6 +203,18 @@ void MessageView::LayoutMessage(ChatMessage &msg, float maxBubble)
 	msg.layout->GetMetrics(&tm);
 	msg.textW = tm.widthIncludingTrailingWhitespace;
 	msg.textH = tm.height;
+
+	// author of a group chat message
+	float senderW = 0;
+	if (!msg.bSystem && !msg.wszSender.IsEmpty()) {
+		msg.senderLayout = D2D::CreateSingleLine(msg.wszSender, m_fmtMeta.get(), textMax);
+		if (msg.senderLayout) {
+			DWRITE_TEXT_METRICS tmSender = {};
+			msg.senderLayout->GetMetrics(&tmSender);
+			msg.senderH = tmSender.height + 2;
+			senderW = tmSender.width;
+		}
+	}
 
 	if (msg.bSystem) {
 		msg.bubbleW = std::min(maxBubble, msg.textW + 2 * BUBBLE_PAD_X + 8);
@@ -235,7 +249,8 @@ void MessageView::LayoutMessage(ChatMessage &msg, float maxBubble)
 		msg.bubbleW = std::max(msg.textW, metaW) + 2 * BUBBLE_PAD_X;
 		msg.bubbleH = msg.textH + tmMeta.height + BUBBLE_PAD_TOP + BUBBLE_PAD_BOT;
 	}
-	msg.bubbleW = std::max(msg.bubbleW, 60.0f);
+	msg.bubbleH += msg.senderH;
+	msg.bubbleW = std::max({ msg.bubbleW, senderW + 2 * BUBBLE_PAD_X, 60.0f });
 }
 
 void MessageView::EnsureLayout(float width)
@@ -461,7 +476,7 @@ bool MessageView::LinkFromPoint(float x, float yView, CMStringW &wszUrl) const
 	auto rc = BubbleRect(*row, ClientSizeDip().width);
 	BOOL bTrailing = FALSE, bInside = FALSE;
 	DWRITE_HIT_TEST_METRICS htm = {};
-	float lx = x - rc.left - BUBBLE_PAD_X, ly = yView + m_scroll - rc.top - BUBBLE_PAD_TOP;
+	float lx = x - rc.left - BUBBLE_PAD_X, ly = yView + m_scroll - rc.top - BUBBLE_PAD_TOP - row->pMsg->senderH;
 	if (FAILED(row->pMsg->layout->HitTestPoint(lx, ly, &bTrailing, &bInside, &htm)) || !bInside)
 		return false;
 
@@ -582,7 +597,9 @@ void MessageView::DrawBubble(const Row &row, float width)
 	}
 
 	// Text
-	DrawLayout(rc.left + BUBBLE_PAD_X, rc.top + BUBBLE_PAD_TOP, msg.layout.get(), th.text);
+	if (msg.senderLayout)
+		DrawLayout(rc.left + BUBBLE_PAD_X, rc.top + BUBBLE_PAD_TOP, msg.senderLayout.get(), th.accent);
+	DrawLayout(rc.left + BUBBLE_PAD_X, rc.top + BUBBLE_PAD_TOP + msg.senderH, msg.layout.get(), th.text);
 	DrawMeta(msg, rc, false);
 }
 

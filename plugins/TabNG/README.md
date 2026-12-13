@@ -182,9 +182,10 @@ deliberately not caught.
 
 ## Open issues (for further development)
 
-1. **Group chats**: `Chat_CustomizeApi` is called (mandatory for every SRMM plugin,
-   otherwise crash in `mir_app!LoadMsgLogBitmaps`), but `ShowRoom` is only a placeholder –
-   group chats are not opened yet (`src/chat.cpp`).
+1. **Group chats**: rooms are opened like contacts (`ShowRoom` -> `MS_MSG_SENDMESSAGEW`) and
+   their history is read from the database; messages are sent via `Chat_SendUserMessage`
+   and appear once the protocol stores them. Not implemented yet: nick list, room
+   topic/status events, author name above file messages.
 2. **Input box**: currently a standard EDIT control (not RichEdit) under a Direct2D
    surface. A fully custom-drawn field needs TSF (Text Services Framework) for IME, undo
    and accessibility – a bigger effort, plan it as a separate stage.

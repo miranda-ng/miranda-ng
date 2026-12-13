@@ -80,7 +80,13 @@ static void HandleEventWithoutSession(MCONTACT hContact, MEVENT hEvent)
 	if (!dbei.isAlertable())
 		return;
 
-	Skin_PlaySound("AlertMsg");
+	// the core already notifies about group chat events (sound, popup, clist event) and knows the mute state
+	bool bGroupChat = Contact::IsGroupChat(hContact);
+	if (bGroupChat && Chat_IsMuted(hContact))
+		return;
+
+	if (!bGroupChat)
+		Skin_PlaySound("AlertMsg");
 
 	auto *pWnd = CMainWindow::Get();
 	if (pWnd || g_plugin.bAutoPopup) {
@@ -95,7 +101,8 @@ static void HandleEventWithoutSession(MCONTACT hContact, MEVENT hEvent)
 	}
 
 	// otherwise: hand the event to the contact list (flashing icon, MS_MSG_READMESSAGE opens)
-	Srmm_AddEvent(hContact, hEvent);
+	if (!bGroupChat)
+		Srmm_AddEvent(hContact, hEvent);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -327,11 +334,6 @@ static INT_PTR OpenWorker(MCONTACT hContact, const wchar_t *pwszInit)
 {
 	if (hContact == 0)
 		return 1;
-
-	if (Contact::IsGroupChat(hContact)) {
-		ReportNotice(TranslateT("TabNG cannot display group chats yet."));
-		return 1; // TODO: group chats (chat API) - see README
-	}
 
 	if (!g_bD2DReady) {
 		ReportError(TranslateT("TabNG cannot open the message window because Direct2D/DirectWrite is not available on this system."));

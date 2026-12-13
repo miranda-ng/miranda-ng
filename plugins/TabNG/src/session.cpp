@@ -56,7 +56,8 @@ void ChatMessage::FindLinks()
 /////////////////////////////////////////////////////////////////////////////////////////
 
 ChatSession::ChatSession(MCONTACT _hContact) :
-	hContact(_hContact)
+	hContact(_hContact),
+	bGroupChat(Contact::IsGroupChat(_hContact))
 {
 	tLastActivity = time(0);
 	LoadDraft();
@@ -112,6 +113,9 @@ CMStringW ChatSession::GetPreview() const
 
 bool ChatSession::CanSend() const
 {
+	if (bGroupChat)
+		return Chat_Find(hContact) != nullptr;
+
 	char *szProto = Proto_GetBaseAccountName(hContact);
 	if (szProto == nullptr)
 		return false;
@@ -120,6 +124,16 @@ bool ChatSession::CanSend() const
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Loading from the database
+
+static CMStringW GetGroupChatSender(MCONTACT hContact, const char *szUserId)
+{
+	Utf2T wszUserId(szUserId);
+	if (SESSION_INFO *si = Chat_Find(hContact))
+		if (auto *pUser = g_chatApi.UM_FindUser(si, wszUserId.get()))
+			if (pUser->pszNick && *pUser->pszNick)
+				return pUser->pszNick;
+	return wszUserId.get();
+}
 
 std::unique_ptr<ChatMessage> ChatSession::CreateFromEvent(MEVENT hEvent)
 {
@@ -135,6 +149,9 @@ std::unique_ptr<ChatMessage> ChatSession::CreateFromEvent(MEVENT hEvent)
 	msg->ts = dbei.getUnixtime();
 	msg->bSystem = (dbei.eventType != EVENTTYPE_MESSAGE && dbei.eventType != EVENTTYPE_FILE);
 	msg->state = dbei.bSent ? MsgState::Sent : MsgState::None;
+
+	if (bGroupChat && !dbei.bSent && dbei.szUserId && *dbei.szUserId)
+		msg->wszSender = GetGroupChatSender(hContact, dbei.szUserId);
 
 	if (dbei.eventType == EVENTTYPE_FILE) {
 		DB::FILE_BLOB blob(dbei);
@@ -363,6 +380,21 @@ ChatMessage* ChatSession::FindSendId(int iSendId)
 
 ChatMessage* ChatSession::Send(const wchar_t *pwszText)
 {
+	// the protocol stores the sent message itself, it then arrives like any other database event
+	if (bGroupChat) {
+		SESSION_INFO *si = Chat_Find(hContact);
+		if (si == nullptr) {
+			ReportNotice(L"%s: %s", GetName().c_str(), TranslateT("The chat room is not available."));
+			return nullptr;
+		}
+
+		CMStringW wszSend(pwszText);
+		wszSend.Replace(L"\n", L"\r\n");
+		Chat_SendUserMessage(si, wszSend);
+		tLastActivity = time(0);
+		return nullptr;
+	}
+
 	auto msg = std::make_unique<ChatMessage>();
 	msg->bOutgoing = true;
 	msg->ts = time(0);
@@ -531,7 +563,7 @@ void ChatSession::MarkAllRead()
 
 void ChatSession::SendTyping(bool bOn)
 {
-	if (bOn == bSelfTyping)
+	if (bGroupChat || bOn == bSelfTyping)
 		return;
 
 	bSelfTyping = bOn;

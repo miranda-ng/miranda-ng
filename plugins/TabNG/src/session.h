@@ -67,10 +67,13 @@ struct ChatMessage
 	MsgState  state = MsgState::None;
 	CMStringW wszText;           // message text or caption of a file
 	CMStringW wszError;
+	CMStringW wszSender;         // author of an incoming group chat message
 	std::unique_ptr<FileInfo> file;
 
 	// layout cache (managed by MessageView)
 	com_ptr<IDWriteTextLayout> layout;
+	com_ptr<IDWriteTextLayout> senderLayout;
+	float senderH = 0;              // height of the author line above the text
 	std::vector<LinkRange> links;
 	float layoutMaxWidth = -1;      // width the layout was created for
 	float bubbleW = 0, bubbleH = 0; // bubble size in DIP
@@ -80,7 +83,7 @@ struct ChatMessage
 	float mediaW = 0, mediaH = 0;   // size of the image / card inside the bubble
 	com_ptr<IDWriteTextLayout> reasonLayout;  // warning text below a file card
 
-	void InvalidateLayout() { layout.reset(); reasonLayout.reset(); layoutMaxWidth = -1; }
+	void InvalidateLayout() { layout.reset(); senderLayout.reset(); reasonLayout.reset(); layoutMaxWidth = -1; }
 	void FindLinks();
 };
 
@@ -96,6 +99,7 @@ public:
 	~ChatSession();
 
 	const MCONTACT hContact;
+	const bool bGroupChat;          // chat room handled by the chat API of the core
 	std::vector<std::unique_ptr<ChatMessage>> messages; // sorted chronologically
 
 	int       iUnread = 0;
