@@ -184,9 +184,10 @@ Stapelüberläufe und Haltepunkte werden bewusst nicht abgefangen.
 
 ## Offene Punkte (für die weitere Entwicklung)
 
-1. **Gruppenchats**: `Chat_CustomizeApi` wird aufgerufen (Pflicht für jedes SRMM-Plugin,
-   sonst Absturz in `mir_app!LoadMsgLogBitmaps`), `ShowRoom` ist aber nur ein Platzhalter –
-   Gruppenchats werden noch nicht geöffnet (`src/chat.cpp`).
+1. **Gruppenchats**: Räume werden wie Kontakte geöffnet (`ShowRoom` -> `MS_MSG_SENDMESSAGEW`),
+   der Verlauf wird aus der Datenbank gelesen; gesendet wird über `Chat_SendUserMessage`,
+   die Nachricht erscheint, sobald das Protokoll sie speichert. Noch nicht umgesetzt:
+   Teilnehmerliste, Thema-/Statusereignisse des Raums, Absendername über Dateinachrichten.
 2. **Eingabefeld**: Derzeit ein Standard-EDIT-Steuerelement (kein RichEdit) unter einer
    Direct2D-Oberfläche. Ein vollständig selbstgezeichnetes Feld braucht TSF (Text Services
    Framework) für IME, Undo, Barrierefreiheit – größerer Aufwand, als eigene Stufe planen.

@@ -19,13 +19,11 @@
 // in Chat_CustomizeApi(), before ReloadSettings() fills them
 static GlobalLogSettingsBase g_chatSettings;
 
+// a room is opened exactly like a contact: as a session in the chat list
 static void ShowRoom(SESSION_INFO *si)
 {
-	// TODO: display group chats in TabNG. Until then the room is not opened.
-	if (si && si->ptszName) {
-		CMStringW wszMsg(FORMAT, L"TabNG: group chat \"%s\" is not supported yet\n", si->ptszName);
-		OutputDebugStringW(wszMsg);
-	}
+	if (si && si->hContact)
+		CallService(MS_MSG_SENDMESSAGEW, si->hContact, 0);
 }
 
 static bool DbEventIsShown(const DB::EventInfo &dbei)

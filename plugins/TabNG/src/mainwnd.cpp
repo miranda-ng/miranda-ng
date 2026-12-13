@@ -335,7 +335,8 @@ void CMainWindow::OnEventAdded(MCONTACT hContact, MEVENT hEvent)
 	}
 
 	if (!pMsg->bOutgoing && !bVisible) {
-		Skin_PlaySound("AlertMsg");
+		if (!pSession->bGroupChat) // the core plays its own sounds for group chats
+			Skin_PlaySound("AlertMsg");
 		if (!IsForeground()) {
 			FLASHWINFO fi = { sizeof(fi), m_hwnd, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0 };
 			FlashWindowEx(&fi);
