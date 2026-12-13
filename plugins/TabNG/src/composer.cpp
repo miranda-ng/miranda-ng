@@ -1,0 +1,340 @@
+/////////////////////////////////////////////////////////////////////////////////////////
+// TabNG - input area
+//
+// Background, rounded input field and send button are drawn with Direct2D.
+// For the actual text input a standard EDIT control (not
+// RichEdit) is used for now - it provides IME, clipboard, undo and accessibility.
+// A fully custom-drawn input field (TSF) is planned as a later stage,
+// see README.
+//
+// AI NOTICE: this file was created with AI assistance (Claude, Anthropic) - review before use.
+/////////////////////////////////////////////////////////////////////////////////////////
+
+#include "stdafx.h"
+
+#pragma comment(lib, "comctl32.lib") // SetWindowSubclass
+
+#define IDC_INPUT 100
+
+static const float PAD_X = 16.0f;
+static const float PAD_Y = 10.0f;
+static const float SEND_D = 42.0f;
+static const float INPUT_PAD_X = 14.0f;
+static const int   MAX_LINES = 6;
+
+Composer::~Composer()
+{
+	if (m_hFont) DeleteObject(m_hFont);
+	if (m_hBrush) DeleteObject(m_hBrush);
+}
+
+bool Composer::Init(HWND hwndParent)
+{
+	if (!Create(hwndParent))
+		return false;
+
+	m_hwndEdit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
+		0, 0, 10, 10, m_hwnd, (HMENU)IDC_INPUT, g_plugin.getInst(), nullptr);
+	if (m_hwndEdit == nullptr) {
+		ReportError(TranslateT("TabNG: the input field could not be created (error %u)."), GetLastError());
+		return false;
+	}
+	SetWindowSubclass(m_hwndEdit, EditSubclassProc, 0, (DWORD_PTR)this);
+
+	ApplyTheme();
+	return true;
+}
+
+void Composer::ApplyTheme()
+{
+	if (m_hFont) DeleteObject(m_hFont);
+	if (m_hBrush) DeleteObject(m_hBrush);
+
+	m_hFont = CreateFontW(-ToPx(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+	m_hBrush = CreateSolidBrush(ToColorRef(CurTheme().inputBg));
+	SendMessageW(m_hwndEdit, WM_SETFONT, (WPARAM)m_hFont, TRUE);
+
+	PositionEdit();
+	InvalidateRect(m_hwndEdit, nullptr, TRUE);
+	Invalidate();
+}
+
+void Composer::OnDeviceLost()
+{
+	m_fmtHint.reset();
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Geometry
+
+int Composer::GetDesiredHeightPx() const
+{
+	TEXTMETRICW tm = {};
+	HDC hdc = GetDC(m_hwndEdit);
+	HGDIOBJ hOld = SelectObject(hdc, m_hFont);
+	GetTextMetricsW(hdc, &tm);
+	SelectObject(hdc, hOld);
+	ReleaseDC(m_hwndEdit, hdc);
+
+	int editH = m_iLines * tm.tmHeight;
+	int pillH = std::max(ToPx(42), editH + ToPx(20));
+	return pillH + ToPx(2 * PAD_Y);
+}
+
+D2D1_RECT_F Composer::SendButtonRect(const D2D1_SIZE_F &size) const
+{
+	float right = size.width - PAD_X;
+	float bottom = size.height - PAD_Y;
+	return D2D1::RectF(right - SEND_D, bottom - SEND_D, right, bottom);
+}
+
+D2D1_RECT_F Composer::InputRect(const D2D1_SIZE_F &size) const
+{
+	return D2D1::RectF(PAD_X, PAD_Y, SendButtonRect(size).left - 10, size.height - PAD_Y);
+}
+
+void Composer::PositionEdit()
+{
+	if (!m_hwndEdit)
+		return;
+
+	auto rc = InputRect(ClientSizeDip());
+	int x = ToPx(rc.left + INPUT_PAD_X), right = ToPx(rc.right - INPUT_PAD_X);
+	int y = ToPx(rc.top + 10), bottom = ToPx(rc.bottom - 10);
+	SetWindowPos(m_hwndEdit, nullptr, x, y, std::max(10, right - x), std::max(10, bottom - y), SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void Composer::UpdateHeight()
+{
+	int iLines = (int)SendMessageW(m_hwndEdit, EM_GETLINECOUNT, 0, 0);
+	iLines = std::max(1, std::min(iLines, MAX_LINES));
+	if (iLines != m_iLines) {
+		m_iLines = iLines;
+		if (auto *pWnd = CMainWindow::Get())
+			pWnd->Layout();
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Text
+
+CMStringW Composer::GetText() const
+{
+	int len = GetWindowTextLengthW(m_hwndEdit);
+	if (len <= 0)
+		return CMStringW();
+
+	std::vector<wchar_t> buf(len + 1);
+	GetWindowTextW(m_hwndEdit, buf.data(), len + 1);
+	return buf.data();
+}
+
+void Composer::SetText(const wchar_t *pwszText)
+{
+	SetWindowTextW(m_hwndEdit, pwszText ? pwszText : L"");
+	int len = GetWindowTextLengthW(m_hwndEdit);
+	SendMessageW(m_hwndEdit, EM_SETSEL, len, len);
+	UpdateHeight();
+	Invalidate();
+}
+
+void Composer::InsertText(const wchar_t *pwszText)
+{
+	CMStringW wszText(pwszText);
+	wszText.Replace(L"\r\n", L"\n");
+	wszText.Replace(L"\n", L"\r\n");
+	SendMessageW(m_hwndEdit, EM_REPLACESEL, TRUE, (LPARAM)wszText.c_str());
+	UpdateHeight();
+	Focus();
+}
+
+void Composer::Focus()
+{
+	if (m_hwndEdit && IsWindowVisible(m_hwnd))
+		SetFocus(m_hwndEdit);
+}
+
+void Composer::DoSend()
+{
+	CMStringW wszText = GetText();
+	wszText.Trim();
+	if (wszText.IsEmpty())
+		return;
+
+	if (auto *pWnd = CMainWindow::Get()) {
+		SetText(L"");
+		pWnd->SendText(wszText);
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Drawing
+
+void Composer::OnRender(ID2D1RenderTarget *rt, const D2D1_SIZE_F &size)
+{
+	const Theme &th = CurTheme();
+	rt->Clear(D2D::Color(th.composerBg));
+
+	FillRoundRect(InputRect(size), 8, th.inputBg);
+
+	// send button: circle with paper plane
+	auto rc = SendButtonRect(size);
+	float cx = (rc.left + rc.right) / 2, cy = (rc.top + rc.bottom) / 2;
+	bool bHasText = GetWindowTextLengthW(m_hwndEdit) > 0;
+
+	FillCircle(cx, cy, SEND_D / 2, bHasText ? th.accent : th.textSecondary, bHasText ? (m_bSendHover ? 0.85f : 1.0f) : 0.25f);
+
+	com_ptr<ID2D1PathGeometry> geo;
+	if (SUCCEEDED(D2D::Factory()->CreatePathGeometry(geo.put()))) {
+		com_ptr<ID2D1GeometrySink> sink;
+		if (SUCCEEDED(geo->Open(sink.put()))) {
+			sink->BeginFigure(D2D1::Point2F(cx - 8, cy - 8), D2D1_FIGURE_BEGIN_FILLED);
+			sink->AddLine(D2D1::Point2F(cx + 10, cy));
+			sink->AddLine(D2D1::Point2F(cx - 8, cy + 8));
+			sink->AddLine(D2D1::Point2F(cx - 5, cy));
+			sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+			sink->Close();
+			rt->FillGeometry(geo.get(), Brush(bHasText ? th.textOnAccent : th.textSecondary));
+		}
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Window procedures
+
+LRESULT Composer::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	switch (msg) {
+	case WM_SIZE:
+		PositionEdit();
+		break;
+
+	case WM_COMMAND:
+		if (LOWORD(wParam) == IDC_INPUT && HIWORD(wParam) == EN_CHANGE) {
+			UpdateHeight();
+			Invalidate();
+			if (GetWindowTextLengthW(m_hwndEdit) > 0)
+				if (auto *pWnd = CMainWindow::Get())
+					pWnd->OnComposerTyping();
+		}
+		return 0;
+
+	case WM_CTLCOLOREDIT:
+		{
+			HDC hdc = (HDC)wParam;
+			SetTextColor(hdc, ToColorRef(CurTheme().text));
+			SetBkColor(hdc, ToColorRef(CurTheme().inputBg));
+			return (LRESULT)m_hBrush;
+		}
+
+	case WM_MOUSEMOVE:
+		{
+			auto rc = SendButtonRect(ClientSizeDip());
+			float x = ToDip(GET_X_LPARAM(lParam)), y = ToDip(GET_Y_LPARAM(lParam));
+			bool bHover = x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom;
+			if (bHover != m_bSendHover) {
+				m_bSendHover = bHover;
+				Invalidate();
+			}
+		}
+		break;
+
+	case WM_MOUSELEAVE:
+		m_bSendHover = false;
+		Invalidate();
+		break;
+
+	case WM_LBUTTONUP:
+		if (m_bSendHover)
+			DoSend();
+		else
+			Focus();
+		return 0;
+	}
+
+	return D2DWindow::WndProc(msg, wParam, lParam);
+}
+
+LRESULT CALLBACK Composer::EditSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR dwRef)
+{
+	LRESULT res;
+	if (GuardedCall("Composer/Edit", EditSubclassImpl, (void *)dwRef, hwnd, msg, wParam, lParam, res))
+		return res;
+
+	return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
+
+LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+	auto *pThis = (Composer *)ctx;
+	auto *pWnd = CMainWindow::Get();
+	bool bCtrl = GetKeyState(VK_CONTROL) < 0, bShift = GetKeyState(VK_SHIFT) < 0;
+
+	switch (msg) {
+	case WM_KEYDOWN:
+		if (wParam == VK_RETURN) {
+			bool bSend = g_plugin.bEnterSends ? (!bShift && !bCtrl) : bCtrl;
+			if (bSend) {
+				pThis->DoSend();
+				return 0;
+			}
+		}
+		if (bCtrl && wParam == VK_TAB && pWnd) {
+			pWnd->SwitchSession(bShift ? -1 : 1);
+			return 0;
+		}
+		if (bCtrl && wParam == 'W' && pWnd && pWnd->GetActive()) {
+			pWnd->CloseSession(pWnd->GetActive());
+			return 0;
+		}
+		if (bCtrl && wParam == 'A') {
+			SendMessageW(hwnd, EM_SETSEL, 0, -1);
+			return 0;
+		}
+		if ((wParam == VK_PRIOR || wParam == VK_NEXT) && pWnd) {
+			pWnd->View().ScrollPage(wParam == VK_PRIOR ? -1 : 1);
+			return 0;
+		}
+		break;
+
+	case WM_CHAR:
+		// swallow characters already handled in WM_KEYDOWN
+		if (wParam == '\r' || wParam == '\n') {
+			bool bSend = g_plugin.bEnterSends ? (!bShift && !bCtrl) : bCtrl;
+			if (bSend)
+				return 0;
+		}
+		if (wParam == 1 /*Ctrl+A*/ || wParam == 23 /*Ctrl+W*/ || wParam == 0x7F /*Ctrl+Backspace*/ || (wParam == '\t' && bCtrl))
+			return 0;
+		break;
+
+	case WM_PAINT:
+		{
+			// placeholder text while the field is empty
+			LRESULT res = DefSubclassProc(hwnd, msg, wParam, lParam);
+			if (GetWindowTextLengthW(hwnd) == 0) {
+				HDC hdc = GetDC(hwnd);
+				RECT rc;
+				SendMessageW(hwnd, EM_GETRECT, 0, (LPARAM)&rc);
+				HGDIOBJ hOld = SelectObject(hdc, pThis->m_hFont);
+				SetBkMode(hdc, TRANSPARENT);
+				SetTextColor(hdc, ToColorRef(CurTheme().textSecondary));
+				DrawTextW(hdc, TranslateT("Type a message"), -1, &rc, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+				SelectObject(hdc, hOld);
+				ReleaseDC(hwnd, hdc);
+			}
+			return res;
+		}
+
+	case WM_SETFOCUS:
+	case WM_KILLFOCUS:
+		InvalidateRect(hwnd, nullptr, TRUE);
+		break;
+
+	case WM_NCDESTROY:
+		RemoveWindowSubclass(hwnd, EditSubclassProc, 0);
+		break;
+	}
+
+	return DefSubclassProc(hwnd, msg, wParam, lParam);
+}

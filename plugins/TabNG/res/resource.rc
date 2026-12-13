@@ -1,0 +1,36 @@
+// AI NOTICE: this file was created with AI assistance (Claude, Anthropic) - review before use.
+//
+#include "..\src\resource.h"
+
+#define APSTUDIO_READONLY_SYMBOLS
+#include "winres.h"
+#undef APSTUDIO_READONLY_SYMBOLS
+
+#if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_NEU)
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+#pragma code_page(1252)
+
+/////////////////////////////////////////////////////////////////////////////
+// Options page
+
+IDD_OPTIONS DIALOGEX 0, 0, 310, 160
+STYLE DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD
+FONT 8, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    GROUPBOX        "Appearance",IDC_STATIC,4,4,302,62
+    LTEXT           "Color theme:",IDC_STATIC,12,20,100,10
+    COMBOBOX        IDC_THEME,120,18,120,60,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT           "Message font size (pt):",IDC_STATIC,12,38,100,10
+    EDITTEXT        IDC_FONTSIZE,120,36,36,12,ES_NUMBER
+    CONTROL         "",IDC_FONTSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,156,36,10,12
+    CONTROL         "Show seconds in timestamps",IDC_SHOWSECONDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,52,280,10
+
+    GROUPBOX        "Behaviour",IDC_STATIC,4,70,302,72
+    CONTROL         "Enter sends the message (Shift+Enter inserts a new line)",IDC_ENTERSENDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,84,288,10
+    CONTROL         "Open window automatically on incoming messages",IDC_AUTOPOPUP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,98,288,10
+    LTEXT           "Messages loaded when a chat is opened:",IDC_STATIC,12,116,150,10
+    EDITTEXT        IDC_HISTORYCOUNT,170,114,40,12,ES_NUMBER
+    CONTROL         "",IDC_HISTORYSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,210,114,10,12
+END
+
+#endif
