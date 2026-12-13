@@ -99,7 +99,8 @@ CMStringA CThreemaProto::BuildSessionInit()
 	profile.set_name("profile");
 
 	JSONNode root;
-	root << profile << contacts << blocked << WCHAR_PARAM("device_label", m_wszDeviceLabel);
+	root << profile << contacts << blocked << WCHAR_PARAM("device_label", m_wszDeviceLabel)
+		<< WCHAR_PARAM("download_dir", GetDownloadFolder());
 	debugLogA("Session start: %d contacts in database, %d with public key passed to the bridge", nTotal, nUsable);
 	return CMStringA(root.write().c_str());
 }
@@ -275,6 +276,12 @@ void CThreemaProto::OnSessionEvent(const JSONNode &root)
 			}
 			m_arOwnMsg.remove(pMsg);
 		}
+	}
+	else if (szType == "file") {
+		AddFileEvent(root);
+	}
+	else if (szType == "file_sent" || szType == "file_failed") {
+		OnFileSent(root, szType == "file_sent");
 	}
 	else if (szType == "typing") {
 		if (MCONTACT hContact = FindContact(root["from"].as_string().c_str()))

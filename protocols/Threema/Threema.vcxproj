@@ -135,6 +135,7 @@
           EnvironmentVariables="RUSTC=$(ThreemaRustcExe)" />
   </Target>
   <ItemGroup>
+    <ClCompile Include="src\files.cpp" />
     <ClCompile Include="src\link.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\options.cpp" />

@@ -286,7 +286,14 @@ async fn register_at_mediator(profile: &Profile, device_label: Option<String>) -
     context.client_info = ClientInfo::Libthreema;
 
     let (mut protocol, url) = D2mProtocol::new(context);
-    let url = crate::mediator::fix_mediator_url(&url, &profile.server_group)?;
+    let template = config
+        .minimal
+        .common
+        .config
+        .multi_device
+        .as_ref()
+        .map(|multi_device| multi_device.mediator_server_url.as_str());
+    let url = crate::mediator::fix_mediator_url(&url, &profile.server_group, template)?;
     let mut ws = Ws::connect(&url).await.context("Mediator not reachable")?;
     loop {
         let datagram = ws.receive().await?;

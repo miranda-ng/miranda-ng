@@ -40,6 +40,11 @@ pub fn message_metadata_key(shared_key: &[u8; 32]) -> [u8; 32] {
     blake2b_mac256(shared_key, b"mm", b"3ma-csp")
 }
 
+/// Device group path key (DGPK, secret part) from the device group key.
+pub fn device_group_path_key(device_group_key: &[u8; 32]) -> [u8; 32] {
+    blake2b_mac256(device_group_key, b"p", b"3ma-mdev")
+}
+
 /// Device group reflect key from the device group key.
 pub fn device_group_reflect_key(device_group_key: &[u8; 32]) -> [u8; 32] {
     blake2b_mac256(device_group_key, b"r", b"3ma-mdev")

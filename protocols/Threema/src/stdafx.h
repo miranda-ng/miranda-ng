@@ -30,7 +30,10 @@ plugin's own code is GPL-2.0-or-later and may thus be used under GPLv3).
 #include <malloc.h>
 #include <time.h>
 
+#include <sys/stat.h>
+
 #include <memory>
+#include <vector>
 
 #include <newpluginapi.h>
 

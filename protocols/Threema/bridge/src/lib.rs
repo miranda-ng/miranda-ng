@@ -10,9 +10,11 @@
 
 #![allow(clippy::missing_safety_doc, reason = "Safety contract is documented in include/threema_bridge.h")]
 
+pub mod blob;
 pub mod crypto;
 pub mod emoji;
 pub mod events;
+pub mod file;
 pub mod link;
 pub mod mediator;
 pub mod profile;
@@ -93,7 +95,7 @@ where
 /// Version string of the bridge (static, do not free).
 #[unsafe(no_mangle)]
 pub extern "C" fn tb_version() -> *const c_char {
-    static VERSION: &CStr = c"threema-bridge 0.1.8 (libthreema)";
+    static VERSION: &CStr = c"threema-bridge 0.1.9 (libthreema)";
     VERSION.as_ptr()
 }
 
@@ -199,6 +201,38 @@ pub unsafe extern "C" fn tb_session_send_text(
     match commands.send(session::Command::SendText {
         to: to.to_uppercase(),
         text: text.to_owned(),
+        id,
+    }) {
+        Ok(()) => 0,
+        Err(_) => -2,
+    }
+}
+
+/// Sends a file (photo if it is an image) with an optional caption. The message ID is written
+/// to `out_id`; the result is reported with `file_sent` / `file_failed`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tb_session_send_file(
+    handle: *mut TbHandle,
+    to: *const c_char,
+    path: *const c_char,
+    caption: *const c_char,
+    out_id: *mut u64,
+) -> c_int {
+    let (Some(handle), Some(to), Some(path)) = (handle_ref(handle), c_str(to), c_str(path)) else {
+        return -1;
+    };
+    let Some(commands) = &handle.commands else {
+        return -1;
+    };
+    let id: u64 = rand::random();
+    if !out_id.is_null() {
+        // SAFETY: Caller provides a valid pointer (see header).
+        unsafe { *out_id = id };
+    }
+    match commands.send(session::Command::SendFile {
+        to: to.to_uppercase(),
+        path: std::path::PathBuf::from(path),
+        caption: c_str(caption).map(str::to_owned),
         id,
     }) {
         Ok(()) => 0,

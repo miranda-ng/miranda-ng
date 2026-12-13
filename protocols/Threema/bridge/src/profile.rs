@@ -245,6 +245,9 @@ pub struct SessionInit {
     pub blocked: Vec<String>,
     #[serde(default)]
     pub device_label: Option<String>,
+    /// Folder for received files (created if needed). Defaults to a temporary folder.
+    #[serde(default)]
+    pub download_dir: Option<String>,
 }
 
 /// Start parameters of a linking process.
