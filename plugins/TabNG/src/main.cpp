@@ -422,6 +422,7 @@ int CMPlugin::Unload()
 	CMainWindow::DestroyInstance();
 	AudioPlayer::Get().Shutdown();
 	Media_Uninit();
+	Composer::CleanTempFiles();
 
 	if (g_hwndDispatcher) {
 		DestroyWindow(g_hwndDispatcher);

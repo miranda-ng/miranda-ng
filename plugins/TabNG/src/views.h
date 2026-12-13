@@ -211,6 +211,7 @@ class Composer : public D2DWindow
 	HBRUSH m_hBrush = nullptr;
 	int    m_iLines = 1;
 	bool   m_bSendHover = false;
+	bool   m_bSwallowPasteChar = false;   // Ctrl+V was already handled in WM_KEYDOWN
 
 	com_ptr<IDWriteTextFormat> m_fmtHint;
 
@@ -230,6 +231,8 @@ protected:
 
 public:
 	~Composer();
+
+	static void CleanTempFiles();   // images that were pasted for sending
 
 	bool Init(HWND hwndParent);
 	void ApplyTheme();

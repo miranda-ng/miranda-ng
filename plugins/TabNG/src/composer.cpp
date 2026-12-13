@@ -22,6 +22,97 @@ static const float SEND_D = 42.0f;
 static const float INPUT_PAD_X = 14.0f;
 static const int   MAX_LINES = 6;
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// image from the clipboard -> file send dialog
+
+static std::vector<CMStringW> g_arTempFiles;
+
+void Composer::CleanTempFiles()
+{
+	for (auto &it : g_arTempFiles)
+		DeleteFileW(it);
+	g_arTempFiles.clear();
+}
+
+static bool CreateTempImagePath(wchar_t *pwszPath)
+{
+	wchar_t wszDir[MAX_PATH];
+	if (!GetTempPathW(_countof(wszDir), wszDir))
+		return false;
+
+	SYSTEMTIME st;
+	GetLocalTime(&st);
+	for (int i = 0; i < 100; i++) {
+		CMStringW wszName(FORMAT, L"%simage_%04d%02d%02d_%02d%02d%02d", wszDir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+		if (i)
+			wszName.AppendFormat(L"_%d", i);
+		wszName.Append(L".png");
+
+		if (GetFileAttributesW(wszName) == INVALID_FILE_ATTRIBUTES) {
+			wcsncpy_s(pwszPath, MAX_PATH, wszName, _TRUNCATE);
+			return true;
+		}
+	}
+	return false;
+}
+
+// returns true if the clipboard content was taken over (the normal paste must not happen then)
+static bool PasteImageAsFile(HWND hwndOwner)
+{
+	if (!IsClipboardFormatAvailable(CF_BITMAP))
+		return false;
+
+	// text that comes together with an image (spreadsheet cells etc.) is pasted as text
+	if (IsClipboardFormatAvailable(CF_UNICODETEXT))
+		return false;
+
+	auto *pWnd = CMainWindow::Get();
+	ChatSession *pSession = pWnd ? pWnd->GetActive() : nullptr;
+	if (pSession == nullptr)
+		return false;
+
+	MCONTACT hContact = pSession->hContact;
+	char *szProto = Proto_GetBaseAccountName(hContact);
+	if (szProto == nullptr || !(CallProtoService(szProto, PS_GETCAPS, PFLAGNUM_1, 0) & PF1_FILESEND)) {
+		ReportNotice(TranslateT("The protocol of this contact cannot send files."));
+		return true;
+	}
+
+	if (Proto_GetStatus(szProto) == ID_STATUS_OFFLINE ||
+		(Contact::GetStatus(hContact, szProto) == ID_STATUS_OFFLINE && !(CallProtoService(szProto, PS_GETCAPS, PFLAGNUM_4, 0) & PF4_OFFLINEFILES))) {
+		ReportNotice(TranslateT("The image cannot be sent while the contact or your account is offline."));
+		return true;
+	}
+
+	wchar_t wszFile[MAX_PATH];
+	bool bSaved = false;
+	if (OpenClipboard(hwndOwner)) {
+		if (HBITMAP hBitmap = (HBITMAP)GetClipboardData(CF_BITMAP)) {
+			if (CreateTempImagePath(wszFile)) {
+				IMGSRVC_INFO ii = {};
+				ii.cbSize = sizeof(ii);
+				ii.hbm = hBitmap;
+				ii.pwszName = wszFile;
+				ii.dwMask = IMGI_HBITMAP;
+				ii.fif = FIF_PNG;
+				bSaved = Image_Save(&ii) != 0;
+			}
+		}
+		CloseClipboard();
+	}
+
+	if (!bSaved) {
+		ReportError(TranslateT("The image from the clipboard could not be saved."));
+		return true;
+	}
+
+	g_arTempFiles.push_back(wszFile);
+
+	wchar_t *ppFiles[2] = { wszFile, nullptr };
+	File::Send(hContact, ppFiles);
+	return true;
+}
+
 Composer::~Composer()
 {
 	if (m_hFont) DeleteObject(m_hFont);
@@ -272,6 +363,11 @@ LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam
 
 	switch (msg) {
 	case WM_KEYDOWN:
+		pThis->m_bSwallowPasteChar = false;
+		if (((bCtrl && wParam == 'V') || (bShift && wParam == VK_INSERT)) && PasteImageAsFile(hwnd)) {
+			pThis->m_bSwallowPasteChar = (wParam == 'V');
+			return 0;
+		}
 		if (wParam == VK_RETURN) {
 			bool bSend = g_plugin.bEnterSends ? (!bShift && !bCtrl) : bCtrl;
 			if (bSend) {
@@ -298,6 +394,11 @@ LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam
 		break;
 
 	case WM_CHAR:
+		if (wParam == 0x16 /*Ctrl+V*/ && pThis->m_bSwallowPasteChar) {
+			pThis->m_bSwallowPasteChar = false;
+			return 0;
+		}
+
 		// swallow characters already handled in WM_KEYDOWN
 		if (wParam == '\r' || wParam == '\n') {
 			bool bSend = g_plugin.bEnterSends ? (!bShift && !bCtrl) : bCtrl;
@@ -305,6 +406,11 @@ LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam
 				return 0;
 		}
 		if (wParam == 1 /*Ctrl+A*/ || wParam == 23 /*Ctrl+W*/ || wParam == 0x7F /*Ctrl+Backspace*/ || (wParam == '\t' && bCtrl))
+			return 0;
+		break;
+
+	case WM_PASTE:   // e.g. from the context menu
+		if (PasteImageAsFile(hwnd))
 			return 0;
 		break;
 
