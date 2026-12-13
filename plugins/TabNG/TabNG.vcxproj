@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI NOTICE: this file was created with AI assistance (Claude, Anthropic) - review before use. -->
+<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectName>TabNG</ProjectName>
+    <ProjectGuid>{F5C1CBBB-9339-4E37-907A-083639DA9B73}</ProjectGuid>
+  </PropertyGroup>
+  <ImportGroup Label="PropertySheets">
+    <Import Project="$(ProjectDir)..\..\build\vc.common\plugin.props" />
+  </ImportGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>.\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>d2d1.lib;dwrite.lib;windowscodecs.lib;comctl32.lib;shlwapi.lib;mfplat.lib;mfreadwrite.lib;mfuuid.lib;oleaut32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\chat.cpp" />
+    <ClCompile Include="src\chatlist.cpp" />
+    <ClCompile Include="src\composer.cpp" />
+    <ClCompile Include="src\d2d.cpp" />
+    <ClCompile Include="src\errors.cpp" />
+    <ClCompile Include="src\filesec.cpp" />
+    <ClCompile Include="src\header.cpp" />
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\media.cpp" />
+    <ClCompile Include="src\mainwnd.cpp" />
+    <ClCompile Include="src\messageview.cpp" />
+    <ClCompile Include="src\options.cpp" />
+    <ClCompile Include="src\session.cpp" />
+    <ClCompile Include="src\stdafx.cxx">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\theme.cpp" />
+    <ClCompile Include="src\utils.cpp" />
+    <ClCompile Include="src\viewer.cpp" />
+    <ClInclude Include="src\d2d.h" />
+    <ClInclude Include="src\errors.h" />
+    <ClInclude Include="src\filesec.h" />
+    <ClInclude Include="src\mainwnd.h" />
+    <ClInclude Include="src\media.h" />
+    <ClInclude Include="src\resource.h" />
+    <ClInclude Include="src\session.h" />
+    <ClInclude Include="src\stdafx.h" />
+    <ClInclude Include="src\theme.h" />
+    <ClInclude Include="src\version.h" />
+    <ClInclude Include="src\views.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="res\resource.rc" />
+    <ResourceCompile Include="res\Version.rc" />
+  </ItemGroup>
+</Project>

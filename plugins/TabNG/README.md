@@ -1,0 +1,204 @@
+# TabNG – modern message window for Miranda NG
+
+*English · [Deutsch](README.de.md)*
+
+> **AI notice:** this plugin was created with AI assistance (Claude, Anthropic) as a
+> **scaffold**. Every source file carries a corresponding comment. The code is not a
+> finished product: it must be reviewed, completed, built with MSVC and tested by
+> responsible developers (see "Verification status" and "Open issues").
+
+TabNG replaces the classic message window (TabSRMM, StdMsg, Scriver). The layout follows
+modern chat apps:
+
+```
+┌──────────────────┬──────────────────────────────────────────┐
+│ Chats            │ (●) Name                     🕓   ⋮      │  HeaderBar
+│ [🔍 Search     ] ├──────────────────────────────────────────┤
+│ (●) Anna   12:41 │               ┌ Today ┐                  │
+│     See you  ②   │  ┌─────────────────┐                     │
+│ (●) Team   11:02 │  │ Hello! 12:40    │                     │  MessageView
+│     You: ok  ×   │  └─────────────────┘   ┌──────────────┐  │
+│                  │                        │ Hi 12:41 ✓✓  │  │
+│  ChatListView    │                        └──────────────┘  │
+│                  ├──────────────────────────────────────────┤
+│                  │ [ Type a message …                ]  (➤) │  Composer
+└──────────────────┴──────────────────────────────────────────┘
+```
+
+Everything is drawn with **Direct2D and DirectWrite** (part of Windows). There is **no**
+dependency on RichEdit (for the log), IEView, Internet Explorer, WebView2, Chromium or
+any other browser engine. Avatars are converted into Direct2D bitmaps via WIC (also part
+of Windows).
+
+## Adding it to the Miranda NG source tree
+
+1. Apply the patch in the root folder (`git apply TabNG-komplett.patch`). It creates
+   `plugins/TabNG` and adds the project to `bin15`–`bin18/mir_full.sln`.
+   The "trailing whitespace" warnings only concern the CRLF line endings of the
+   langpacks and are harmless.
+2. Open the solution (e.g. `bin15/mir_full.sln`); the project is in the same folder as
+   TabSRMM and Scriver.
+3. Build Release x64 → `Plugins\TabNG.dll`.
+4. In Miranda NG **disable TabSRMM, StdMsg and Scriver** – TabNG declares `MIID_SRMM`
+   and is mutually exclusive with the other message modules.
+5. Langpacks: `langpacks/english/Plugins/TabNG.txt` (English template) and
+   `langpacks/german/Plugins/TabNG.txt` (German) – in the format produced by `lpgen`.
+
+Requirements: Windows 7 SP1 with Platform Update or newer. Colour emoji and the dark
+title bar need Windows 10, rounded window corners Windows 11.
+
+## Features
+
+| Area | Implementation |
+|---|---|
+| Window | One main window for all chats; size/position and width of the chat list are saved; the splitter can be moved with the mouse; DPI aware (per monitor) |
+| Chat list (left) | Avatar (picture or initials on a coloured circle), name, time, preview of the last message, "typing…", unread counter, × on hover to close, middle click closes, right click = contact menu + "Close chat", search box filters by name |
+| Header | Avatar, name, status or "typing…"; buttons "History" (opens the history module) and "⋮" (contact menu); clicking the name opens the contact details |
+| Log | Bubbles with tail, grouping, day separators (Today/Yesterday/weekday/date), timestamp inside the bubble, ticks for pending 🕓 / sent ✓ / delivered ✓✓ / read ✓✓ (blue) / error, clickable links, colour emoji, background pattern, overlay scrollbar, smooth scrolling, "jump to bottom" button with counter of new messages, older messages are loaded when scrolling up, only the visible area is drawn |
+| Context menu | Copy, copy link, quote (via `Srmm_Quote`), send again on errors |
+| Input | Rounded field, grows up to 6 lines, placeholder text, send button, draft per chat (kept in the DB across restarts), typing notification to the protocol |
+| Sending | Like TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s timeout |
+| Events | `ME_DB_EVENT_ADDED/EDITED/DELETED/DELIVERED`, `ME_PROTO_CONTACTISTYPING`, `ME_PROTO_ACK`, `RemoteRead` setting (read receipt), status changes, avatar changes – all forwarded to the UI thread with `PostMessage` |
+| No window open | Sound + flashing icon in the contact list (`Srmm_AddEvent`), opened via `MS_MSG_READMESSAGE`; optional automatic opening |
+| Metacontacts | Events of subcontacts are assigned to the metacontact |
+| Colour scheme | Light / dark / same as Windows (switches live with the system setting) |
+| Options | *Options → Message sessions → TabNG*: colour scheme, font size, seconds, Enter sends, open automatically, number of loaded messages |
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| Enter | Send (Shift+Enter = new line; can be switched to Ctrl+Enter) |
+| Ctrl+Tab / Ctrl+Shift+Tab | next / previous chat |
+| Ctrl+W | close chat |
+| PgUp / PgDn | scroll the log (also while typing) |
+| Ctrl+A | select all |
+
+## What was taken from TabSRMM
+
+Not the code of the log or the container, but the **interfaces and flows**: service
+names (`MS_MSG_SENDMESSAGE(W)`, `MS_MSG_READMESSAGE`, `MS_MSG_TYPINGMESSAGE`), the send
+flow from `sendqueue.cpp` (ACK, `hevPreCreate`, `db_event_replace`), the handling of new
+events from `mim.cpp` (`MessageEventAdded`) and the contact menu item "&Message". TabNG
+deliberately does **not** use `CSrmmBaseDialog`, because that base class requires
+RichEdit controls for the log and the input box.
+
+## Structure
+
+| File | Contents |
+|---|---|
+| `src/main.cpp` | Plugin entry, services, hooks, dispatcher window (thread switch) |
+| `src/errors.*` | Error messages, SEH guard for all entry points |
+| `src/filesec.*` | Security checks for files, virus scan, safe opening |
+| `src/media.*` | Background checks, image previews, audio duration, audio player |
+| `src/viewer.cpp` | Image viewer |
+| `src/chat.cpp` | Mandatory binding to the group chat API of the core |
+| `src/mainwnd.*` | Main window, layout, session management, event distribution |
+| `src/session.*` | Chat session: loading from the DB, sending/ACK, delivery state, draft, typing |
+| `src/d2d.*` | Direct2D/DirectWrite/WIC factories, base class `D2DWindow`, avatar cache |
+| `src/chatlist.cpp` | Chat list on the left |
+| `src/header.cpp` | Header |
+| `src/messageview.cpp` | Log with bubbles |
+| `src/composer.cpp` | Input area |
+| `src/theme.*` | Light/dark colour schemes, dark title bar |
+| `src/options.cpp` | Options page |
+| `src/utils.cpp` | Time/date formatting, initials, clipboard |
+
+## Files, images and audio
+
+File events (`EVENTTYPE_FILE`) are shown as bubbles of their own:
+
+* **Images** (PNG, JPEG, GIF – first frame, BMP, WebP): preview inside the bubble (max.
+  330 DIP, EXIF orientation is applied), time and ticks lie on top of the picture. A click
+  opens the **image viewer** over the main window (Esc or a click next to the picture
+  closes it; right click: open with the default program, show in folder).
+* **Audio** (MP3, OGG/Opus, M4A, WAV, FLAC): play/pause button, progress bar (click to
+  seek), duration. Playback via Media Foundation (Media Engine, audio only).
+* **Other files**: card with icon (colour by risk), name, size and state.
+* **Cloud files** are **never downloaded automatically** – only after a click
+  (`Srmm_DownloadOfflineFile` with `OFD_DOWNLOAD`, never `OFD_RUN`). Progress as a ring.
+* Context menu: download, open, open with the default program, show in folder, save as,
+  copy file name; warnings are shown at the top of the menu.
+
+### Security checks (`src/filesec.cpp`, `src/media.cpp`)
+
+| Stage | Check |
+|---|---|
+| Name | Hidden direction characters (RTLO trick), invisible characters, double extensions (`invoice.pdf.exe`), many spaces before the extension, trailing dots/spaces, path components. Dangerous types from an own list **and** Windows' `AssocIsDangerous()` (programs, scripts, shortcuts, ISO/VHD, Office with macros, CHM …). Only the sanitised name is displayed. |
+| Content | The first bytes are checked: Windows program (`MZ`), shortcut, script/HTA ⇒ **dangerous, whatever the file is called**. Previews only if extension **and** content are a supported image/audio format. |
+| Virus scan | Every incoming file goes through `IAttachmentExecute::Save()`: Windows runs the installed virus scanner (e.g. Defender) and writes the *Mark of the Web* (Internet zone, without contact or server data). Blocked/removed files are shown as "Blocked". If the file cannot be scanned, there is no preview. |
+| Opening | TabNG **never** opens dangerous or blocked files. Everything else goes through `IAttachmentExecute::CheckPolicy/Prompt/Execute` – Windows policies and warnings apply; for documents, archives and unknown types Windows always asks. |
+| Previews | Worker thread with SEH guard; the file is read into memory once (max. 30 MB) and exactly these bytes are checked and decoded; max. 50 megapixels or 20,000 px per side; only decoders from Microsoft (WIC vendor check), no third-party codecs; the container format must match the detected format. |
+| Audio | Only after the virus scan and only for detected formats, max. 100 MB. |
+| Other | No network paths (UNC), no symlinks/reparse points, no folders. The worker thread holds a reference to the DLL so that a slow scan during shutdown cannot cause a crash. |
+
+**Limits – please decide consciously:**
+
+* Protection against malware depends on the installed virus scanner. Without a
+  registered scanner Windows only writes the Mark of the Web.
+* Image and audio decoders run inside the Miranda process. Media Foundation may also
+  load third-party codecs for audio. The strongest next step would be a separate,
+  restricted helper process (AppContainer/low integrity) for decoding.
+* "Save as" is handled by the core; TabNG's checks only apply there when the file is
+  opened through TabNG.
+* Animated GIFs show only the first frame; videos, HEIC and SVG get no preview (SVG can
+  contain scripts).
+
+## Error handling
+
+All entry points of TabNG – window procedures, hooks, services, the subclassed input
+control – run through an SEH guard (`src/errors.cpp`). An access violation or similar
+fault no longer terminates Miranda, instead it:
+
+* produces an error message with location, exception code and `module+offset` (as a
+  popup if a popup plugin is installed, otherwise as a message box; every message only
+  once, at most five message boxes per session) and writes it to the TabNG log,
+* switches the affected area into an error state with a notice; a click tries again.
+
+In addition, failed Direct2D/DirectWrite calls report their HRESULT, and send errors
+(protocol cannot send, server rejects the message, timeout) are shown in the context menu
+of the message and as a notice. If Direct2D is missing, the plugin stays loaded (the core
+keeps a pointer to its chat settings) and reports an error when a chat is opened.
+
+Limitations: the project is built without C++ exception handling (`/EH` off). After a
+caught exception the destructors of the interrupted functions do not run, so resources
+may leak. That is why the message asks for a restart. Stack overflows and breakpoints are
+deliberately not caught.
+
+## Verification status
+
+* All source files were **syntax checked without errors** with MinGW-w64 (GCC 13,
+  `-std=c++17`, `-D_WINDOWS`, without `-fpermissive`) against the current Miranda NG
+  headers. The SEH guard (`__try/__except`) is only active with MSVC and was therefore not
+  checked. A copy of the headers needed adjustments for this (`typename` in `m_gui.h`,
+  a forward declaration in `m_string.h`, an MSVC-specific template in `m_protoint.h`);
+  the plugin itself did not.
+* `mfmediaengine.h` is missing in MinGW; a substitute declaration was used for the check,
+  so the Media Engine code was only checked against that declaration.
+* All texts in the source code (comments, UI, messages) are English; the German UI comes
+  from the langpack. This README exists in English (`README.md`) and German
+  (`README.de.md`).
+* **Not** built with MSVC, **not** linked, **not** tested at runtime.
+
+## Open issues (for further development)
+
+1. **Group chats**: `Chat_CustomizeApi` is called (mandatory for every SRMM plugin,
+   otherwise crash in `mir_app!LoadMsgLogBitmaps`), but `ShowRoom` is only a placeholder –
+   group chats are not opened yet (`src/chat.cpp`).
+2. **Input box**: currently a standard EDIT control (not RichEdit) under a Direct2D
+   surface. A fully custom-drawn field needs TSF (Text Services Framework) for IME, undo
+   and accessibility – a bigger effort, plan it as a separate stage.
+3. **Text selection in the log**: only whole messages can be copied via the context menu;
+   selecting with the mouse across several bubbles is missing.
+4. **Protocols without ACK** (`SMODE_NOACK` in TabSRMM, `PSS_MESSAGE` returning 0):
+   behaviour to be clarified, currently the timeout applies.
+5. **SmileyAdd / emoji picker**, **sending files** (drag & drop, paper clip),
+   **replies/reactions** (`szReplyId`, `ME_DB_EVENT_REACTION`), **editing/deleting** own
+   messages, animated GIFs, video previews, helper process for decoding.
+6. **SRMM button bar** (`Srmm_GetNthButton`) and **status icons** of other plugins,
+   **`ME_MSG_WINDOWEVENT`** for plugins like Typing Notify, Popups, Send Later, multisend.
+7. **Accessibility**: UI Automation provider for the custom-drawn areas.
+8. **Performance** with very long logs: text layouts are cached per message; with tens of
+   thousands of loaded messages, layouts outside the visible area may have to be released.
+9. Sessions are bound to the window – after closing it the chat list is empty (drafts are
+   kept). Optional: restore open chats on startup.
