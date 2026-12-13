@@ -178,8 +178,11 @@ void WhatsAppProto::OnCacheInit()
 
 void WhatsAppProto::OnErase()
 {
-	m_bUnregister = true;
-	ServerThreadWorker();
+	// an account that was never linked has nothing to unregister on the server
+	if (!m_szJid.IsEmpty()) {
+		m_bUnregister = true;
+		ServerThreadWorker();
+	}
 
 	RemoveCachedSettings();
 }

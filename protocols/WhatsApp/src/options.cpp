@@ -40,7 +40,9 @@ public:
 
 	bool OnInitDialog() override
 	{
-		if (!m_proto->getMStringA(DBKEY_ID).IsEmpty())
+		if (m_proto->getMStringA(DBKEY_ID).IsEmpty())
+			SetDlgItemTextW(m_hwnd, IDC_UNREGISTER, TranslateT("Link")); // nothing to log out from, offer linking instead
+		else
 			edtDevName.Disable();
 		return true;
 	}
@@ -59,6 +61,12 @@ public:
 
 	void onClick_Unregister(CCtrlButton *)
 	{
+		// not linked yet: going online shows the QR code
+		if (m_proto->getMStringA(DBKEY_ID).IsEmpty()) {
+			m_proto->SetStatus(ID_STATUS_ONLINE);
+			return;
+		}
+
 		if (IDYES != MessageBoxW(0, TranslateT("Do you really want to log out from account? You will have to link your devices again."), m_proto->m_tszUserName, MB_ICONQUESTION | MB_YESNO))
 			return;
 
