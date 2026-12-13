@@ -56,6 +56,7 @@ WhatsAppProto::WhatsAppProto(const char *proto_name, const wchar_t *username) :
 	m_arPersistent(1),
 	m_arPacketQueue(10, CompareRequests),
 	m_arCollections(10, CompareCollections),
+	m_arTransfers(1),
 
 	m_wszNick(this, "Nick"),
 	m_wszDeviceName(this, "DeviceName", L"Miranda NG"),
@@ -217,7 +218,7 @@ INT_PTR WhatsAppProto::GetCaps(int type, MCONTACT)
 		return 0;
 	case PFLAGNUM_4:
 		return PF4_NOCUSTOMAUTH | PF4_NOAUTHDENYREASON | PF4_IMSENDOFFLINE | PF4_OFFLINEFILES | PF4_SUPPORTTYPING | PF4_AVATARS |
-			PF4_SERVERMSGID | PF4_GROUPCHATFILES;
+			PF4_SERVERMSGID | PF4_GROUPCHATFILES | PF4_SINGLEFILEONLY;
 	case PFLAGNUM_5:
 		return PF2_SHORTAWAY | PF2_INVISIBLE;
 	case PFLAG_UNIQUEIDTEXT:
