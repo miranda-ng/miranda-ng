@@ -26,6 +26,11 @@ void WhatsAppProto::ServerThread(void *)
 
 void WhatsAppProto::ServerThreadWorker()
 {
+	if (m_hNetlibUser == nullptr) {
+		debugLogA("Netlib user is not registered, exiting");
+		return;
+	}
+
 	m_bFirstRun = getDword(DBKEY_PREKEY_NEXT_ID) == 0;
 	UpdateWaWebVersion();
 
@@ -104,7 +109,9 @@ void WebSocket<WhatsAppProto>::process(const uint8_t *pData, size_t cbDataLen)
 					return;
 			}
 			else {
-				p->debugLogA("wrong or broken payload");
+				ptrA tmp((char *)mir_alloc(buf.length() * 2 + 1));
+				bin2hex(buf.data(), buf.length(), tmp);
+				p->debugLogA("wrong or broken payload, decrypted data (%d bytes): %s", (int)buf.length(), tmp.get());
 				Netlib_Dump(m_hConn, pData, cbDataLen, false, 0);
 			}
 		}

@@ -44,7 +44,7 @@ int CMPlugin::Load()
 	// special netlib user for reading avatars, blobs etc via HTTP protocol
 	NETLIBUSER nlu = {};
 	nlu.flags = NUF_INCOMING | NUF_OUTGOING | NUF_HTTPCONNS | NUF_UNICODE;
-	nlu.szSettingsModule = "WhatsApp";
+	nlu.szSettingsModule = MODULENAME "_HTTP"; // must differ from the account module name, otherwise Netlib_RegisterUser fails with ERROR_DUP_NAME
 	nlu.szDescriptiveName.w = TranslateT("WhatsApp (HTTP)");
 	hAvatarUser = Netlib_RegisterUser(&nlu);
 	return 0;
