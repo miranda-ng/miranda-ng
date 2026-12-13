@@ -28,6 +28,9 @@ pub struct EventSink {
 // SAFETY: According to the header contract, the callback is invoked from a foreign thread; the
 // C++ part is responsible for ensuring that this is permissible.
 unsafe impl Send for EventSink {}
+// SAFETY: The sink only calls the C callback, which must be thread-safe according to the header
+// (the Miranda plugin marshals every event to the main thread).
+unsafe impl Sync for EventSink {}
 
 impl EventSink {
     pub fn new(callback: EventCallback, ctx: *mut c_void) -> Self {
@@ -127,6 +130,29 @@ pub enum Event {
         created_at: u64,
         message_type: u32,
     },
+    /// File/photo message (incoming, or sent by another device of the group). The file has
+    /// already been downloaded and decrypted to `path`; on failure `path` is missing and `error`
+    /// describes the problem.
+    File {
+        /// `in` (received from `peer`) or `out` (sent to `peer` by another own device).
+        direction: &'static str,
+        peer: String,
+        id: String,
+        created_at: u64,
+        file_name: String,
+        media_type: String,
+        size: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        caption: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
+    },
+    /// Own file message has been uploaded and acknowledged by the chat server.
+    FileSent { to: String, id: String },
+    /// Own file message could not be sent.
+    FileFailed { to: String, id: String, error: String },
     /// Profile has changed (e.g. device slot now registered) and should be stored.
     ProfileUpdate { profile: Box<Profile> },
     Error { message: String },

@@ -75,6 +75,23 @@ struct TOwnMessage
 };
 
 /////////////////////////////////////////////////////////////////////////////////////////
+// Outgoing file transfer (one or more files, each sent as its own message)
+
+struct TFileTransfer
+{
+	TFileTransfer(MCONTACT _hContact) :
+		hContact(_hContact)
+	{}
+
+	MCONTACT hContact;
+	std::vector<uint64_t> ids;   // message IDs of the files
+	CMStringA szFirstId;          // server message ID of the database event
+	CMStringW wszError;
+	int nPending = 0;
+	bool bFailed = false;
+};
+
+/////////////////////////////////////////////////////////////////////////////////////////
 // Protocol instance
 
 class CThreemaProto : public PROTO<CThreemaProto>
@@ -92,6 +109,8 @@ class CThreemaProto : public PROTO<CThreemaProto>
 
 	OBJLIST<TOwnMessage> m_arOwnMsg;
 	int m_iMsgSeq = 0;
+
+	OBJLIST<TFileTransfer> m_arTransfers;
 
 	// Events from the bridge thread -> main thread
 	struct BridgeEvent
@@ -118,6 +137,14 @@ class CThreemaProto : public PROTO<CThreemaProto>
 	void AddIncomingMessage(const JSONNode &root, bool bSent);
 	TOwnMessage* FindOwnMessage(uint64_t id);
 
+	// Files
+	CMStringW GetDownloadFolder();
+	void AddFileEvent(const JSONNode &root);
+	void OnFileSent(const JSONNode &root, bool bSuccess);
+	TFileTransfer* FindTransfer(uint64_t id);
+	TFileTransfer* FindTransfer(void *hTransfer);
+	INT_PTR __cdecl SvcOfflineFile(WPARAM, LPARAM);
+
 	void SearchThread(void *param);
 
 public:
@@ -132,6 +159,10 @@ public:
 	INT_PTR  GetCaps(int type, MCONTACT hContact = 0) override;
 	HANDLE   SearchBasic(const wchar_t *pwszId) override;
 	int      SendMsg(MCONTACT hContact, MEVENT hReplyEvent, const char *pszMessage) override;
+	HANDLE   SendFile(MCONTACT hContact, const wchar_t *pwszDescription, wchar_t **ppszFiles) override;
+	int      FileCancel(MCONTACT hContact, HANDLE hTransfer) override;
+
+	void     OnSendOfflineFile(DB::EventInfo &dbei, DB::FILE_BLOB &blob, void *hTransfer) override;
 	int      SetStatus(int iNewStatus) override;
 
 	MWindow  OnCreateAccMgrUI(MWindow hwndParent) override;

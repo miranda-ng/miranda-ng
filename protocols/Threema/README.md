@@ -19,6 +19,7 @@ Miranda NG -- Threema.dll (C++) --C ABI--> threema_bridge.lib (Rust) --> libthre
                 |                               +- D2M  (WebSocket to the mediator)
                 |                               +- CSP  (chat server, tunnelled through the mediator)
                 |                               +- CSP E2E (encryption/decryption, reflection)
+                |                               +- blob mirror (HTTPS, encrypted files/photos)
 ```
 
 | Path | Contents |
@@ -27,6 +28,8 @@ Miranda NG -- Threema.dll (C++) --C ABI--> threema_bridge.lib (Rust) --> libthre
 | `bridge/` | Rust bridge with C interface (`include/threema_bridge.h`) |
 | `bridge/src/link.rs` | Linking: rendezvous as RID, join protocol (`EssentialData`), registration at the mediator |
 | `bridge/src/session.rs` | Session: D2M + CSP proxy, leader role, reflection, transactions, sending/receiving |
+| `bridge/src/file.rs` | File/photo messages (JSON body, thumbnails, download/upload) |
+| `bridge/src/blob.rs` | Blob mirror client (upload, download, done) and blob encryption nonces |
 | `bridge/src/emoji.rs` | Confirmation emoji for linking (generated from Threema Desktop) |
 | `bridge/src/crypto.rs` | Key derivations that libthreema only provides crate-internally |
 | `libthreema/` | fetched via `fetch_libthreema.cmd` (not checked in) |
@@ -44,10 +47,17 @@ Implemented:
 - Receive 1:1 text messages - directly from the chat server (as leader) and reflected by other devices
 - Send 1:1 text messages (reflect -> CSP -> reflect "sent"), delivery acknowledgement in Miranda
 - Messages sent on other devices appear in the history
+- Receive photos and other files (1:1) - directly as leader and reflected by other devices; files
+  sent from the phone appear in the history as well. They are stored in
+  `%miranda_userdata%\<account>\Files\<Threema ID>\` and shown in the message window.
+- Send photos and other files (1:1, max. 100 MB) via Miranda's file transfer / drag & drop; images
+  are sent as media with a JPEG thumbnail (max. 512 px) and their dimensions, the description is
+  sent as caption
 - Typing indicator (incoming), add a contact by Threema ID (directory lookup + sync)
 - Automatic reconnect
 
-Not implemented: groups, files/images/voice messages, profile pictures, sending read receipts,
+Not implemented: groups, voice messages as such (they are received as audio files), stickers
+(received as images), profile pictures, sending read receipts,
 forward secrecy, calls, Threema Work/OnPrem, persistent nonce storage (per session only),
 import of the nonces from `EssentialData`.
 
@@ -145,6 +155,12 @@ maintainers whether AGPL components are acceptable in the repository (this is no
 
 - libthreema is still work in progress according to its own TODOs (e.g. `LIB-16`, `LIB-51`); the
   bridge implements missing parts (transaction/reflection flow, outgoing messages) itself and works
-  around two libthreema issues (mediator server group, offset of reflected envelopes).
+  around three libthreema issues (mediator server group, offset of reflected envelopes, missing
+  leading zero of the `{deviceGroupIdPrefix8}` URL placeholder).
 - Errors in the middle of a flow lead to a reconnect; a message may then arrive twice or not at all.
 - Nonces are only kept per session (Threema Desktop stores them persistently).
+- libthreema does not know file messages yet: as leader the bridge decrypts incoming messages of
+  type `0x17` itself before libthreema would discard them, reflects them and acknowledges them. No
+  delivery receipt is sent for received files.
+- Received files are downloaded only once; if the local file is deleted it cannot be fetched again.
+  Uploads cannot be cancelled.

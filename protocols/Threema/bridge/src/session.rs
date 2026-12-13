@@ -29,7 +29,8 @@ use libthreema::{
     csp::{
         CspProtocol, CspStateUpdate,
         payload::{
-            EchoPayload, IncomingPayload as CspIncoming, MessageWithMetadataBox, OutgoingPayload as CspOutgoing,
+            EchoPayload, IncomingPayload as CspIncoming, MessageAck, MessageWithMetadataBox,
+            OutgoingPayload as CspOutgoing,
         },
     },
     csp_e2e::{
@@ -62,8 +63,10 @@ use serde::Deserialize;
 use tokio::sync::mpsc;
 
 use crate::{
+    blob::BlobClient,
     crypto,
     events::{Event, EventSink},
+    file::{self, FILE_MESSAGE_TYPE, FileContext, FileJson, ReceivedFile},
     profile::{ContactInfo, Profile, SessionInit},
     providers::{Contacts, Conversations, MemoryNonceStorage, NoShortcuts, Settings, SharedStore, Store},
 };
@@ -78,7 +81,100 @@ const OWN_REFLECT_ID_START: u32 = 0x8000_0000;
 /// Commands from the plugin to the session.
 pub enum Command {
     SendText { to: String, text: String, id: u64 },
+    /// Upload a file and send it as file message (photo if it is an image).
+    SendFile {
+        to: String,
+        path: std::path::PathBuf,
+        caption: Option<String>,
+        id: u64,
+    },
     AddContact { identity: String },
+    /// Internal: message body is ready (e.g. file uploaded), send it.
+    SendPrepared {
+        to: String,
+        id: u64,
+        message_type: CspE2eMessageType,
+        body: Vec<u8>,
+    },
+    /// Internal: preparing a file message failed.
+    FileFailed { to: String, id: u64, error: String },
+}
+
+impl Command {
+    /// Rejects the command because there is no connection.
+    fn reject(self, sink: EventSink) {
+        match self {
+            Command::SendText { to, id, .. } => sink.emit(&Event::MessageFailed {
+                to,
+                id: id.to_string(),
+                error: "Not connected".to_owned(),
+            }),
+            Command::SendFile { to, id, .. } | Command::SendPrepared { to, id, .. } => sink.emit(&Event::FileFailed {
+                to,
+                id: id.to_string(),
+                error: "Not connected".to_owned(),
+            }),
+            Command::FileFailed { to, id, error } => sink.emit(&Event::FileFailed {
+                to,
+                id: id.to_string(),
+                error,
+            }),
+            Command::AddContact { identity } => sink.emit(&Event::Error {
+                message: format!("Not connected, {identity} not added"),
+            }),
+        }
+    }
+}
+
+/// Decrypted content of an incoming `message-with-metadata-box`.
+#[derive(Debug)]
+pub struct DecodedMessage {
+    pub nonce: [u8; crypto::NONCE_LENGTH],
+    pub created_at: u64,
+    pub message_type: u8,
+    pub body: Vec<u8>,
+}
+
+/// Decrypts an incoming `message-with-metadata-box` (layout see libthreema
+/// `IncomingMessageWithMetadataBox`). Only used for message types libthreema cannot handle.
+pub fn decode_incoming_message(
+    bytes: &[u8],
+    client_key: &[u8; 32],
+    sender_public_key: &[u8; 32],
+) -> anyhow::Result<DecodedMessage> {
+    const HEADER_LENGTH: usize = 8 + 8 + 8 + 4 + 1 + 1 + 2 + 32;
+    let header = bytes.get(..HEADER_LENGTH).context("Message too short")?;
+    let legacy_created_at = u32::from_le_bytes(header[24..28].try_into().expect("4 bytes"));
+    let metadata_length = usize::from(u16::from_le_bytes(header[30..32].try_into().expect("2 bytes")));
+    let metadata_end = HEADER_LENGTH + metadata_length;
+    let metadata_box = bytes.get(HEADER_LENGTH..metadata_end).context("Message too short")?;
+    let nonce: [u8; crypto::NONCE_LENGTH] = bytes
+        .get(metadata_end..metadata_end + crypto::NONCE_LENGTH)
+        .context("Message too short")?
+        .try_into()
+        .expect("Nonce length");
+    let message_box = &bytes[metadata_end + crypto::NONCE_LENGTH..];
+
+    let shared_key = crypto::csp_e2e_shared_key(client_key, sender_public_key);
+    let container = crypto::secretbox_open(&shared_key, &nonce, message_box).context("Decryption failed")?;
+    let container = crypto::pkcs7_unpad(&container)?;
+    let (&message_type, body) = container.split_first().context("Empty message container")?;
+
+    let mut created_at = u64::from(legacy_created_at) * 1000;
+    if metadata_length > 0 {
+        let metadata = crypto::secretbox_open(&crypto::message_metadata_key(&shared_key), &nonce, metadata_box)
+            .context("Metadata decryption failed")?;
+        let metadata = protobuf::csp_e2e::MessageMetadata::decode(metadata.as_slice()).context("Invalid metadata")?;
+        if metadata.created_at > 0 {
+            created_at = metadata.created_at;
+        }
+    }
+    Ok(DecodedMessage {
+        nonce,
+        created_at,
+        message_type,
+        body: body.to_vec(),
+    })
 }
 
 enum Incoming {
@@ -119,7 +215,14 @@ impl Connection {
         context.client_info = ClientInfo::Libthreema;
 
         let (mut d2m, url) = D2mProtocol::new(context);
-        let url = crate::mediator::fix_mediator_url(&url, server_group)?;
+        let template = config
+            .minimal
+            .common
+            .config
+            .multi_device
+            .as_ref()
+            .map(|multi_device| multi_device.mediator_server_url.as_str());
+        let url = crate::mediator::fix_mediator_url(&url, server_group, template)?;
         let mut ws = crate::ws::Ws::connect(&url).await.context("Mediator not reachable")?;
 
         // D2M handshake. Payloads that arrive right after `server-info` in the same batch of
@@ -392,6 +495,10 @@ struct Session {
     client_key: [u8; 32],
     reflect_key: [u8; 32],
     next_reflect_id: u32,
+    files: FileContext,
+    /// Commands from background tasks (e.g. finished uploads).
+    internal_tx: mpsc::UnboundedSender<Command>,
+    internal_rx: mpsc::UnboundedReceiver<Command>,
 }
 
 #[derive(Deserialize)]
@@ -416,7 +523,18 @@ impl Session {
         let config = profile.to_config()?;
         let own_identity = profile.user_identity()?;
         let client_key = profile.client_key_bytes()?;
-        let reflect_key = crypto::device_group_reflect_key(&profile.device_group_key_bytes()?);
+        let device_group_key = profile.device_group_key_bytes()?;
+        let reflect_key = crypto::device_group_reflect_key(&device_group_key);
+        let http = libthreema::https::cli::https_client_builder().build()?;
+        let files = FileContext {
+            blob: BlobClient::new(http.clone(), &config.minimal.common.config, &device_group_key, profile.d2m_device_id)?,
+            sink,
+            download_dir: init
+                .download_dir
+                .filter(|dir| !dir.is_empty())
+                .map_or_else(|| std::env::temp_dir().join("threema-bridge"), std::path::PathBuf::from),
+        };
+        let (internal_tx, internal_rx) = mpsc::unbounded_channel();
 
         let mut contacts = std::collections::HashMap::new();
         for info in &init.contacts {
@@ -447,7 +565,7 @@ impl Session {
             store,
             csp_nonces: MemoryNonceStorage::default(),
             d2d_nonces: MemoryNonceStorage::default(),
-            http: libthreema::https::cli::https_client_builder().build()?,
+            http,
             config,
             profile,
             device_label: init.device_label,
@@ -455,6 +573,9 @@ impl Session {
             client_key,
             reflect_key,
             next_reflect_id: OWN_REFLECT_ID_START,
+            files,
+            internal_tx,
+            internal_rx,
         })
     }
 
@@ -519,6 +640,9 @@ impl Session {
                     let Some(command) = command else { return Ok(()) };
                     self.handle_command(state, command).await?;
                 },
+                Some(command) = self.internal_rx.recv() => {
+                    self.handle_command(state, command).await?;
+                },
                 _ = echo.tick() => {
                     if state.conn.csp_authenticated {
                         state.conn.send_csp(&CspOutgoing::EchoRequest(EchoPayload(Vec::new()))).await?;
@@ -549,7 +673,9 @@ impl Session {
     async fn handle_incoming(&mut self, state: &mut ConnectionState, incoming: Incoming) -> anyhow::Result<()> {
         match incoming {
             Incoming::Csp(CspIncoming::MessageWithMetadataBox(message)) => {
-                self.run_incoming_message(state, message).await?;
+                if let Some(message) = self.try_handle_file_message(state, message).await? {
+                    self.run_incoming_message(state, message).await?;
+                }
             },
             Incoming::Csp(CspIncoming::MessageAck(ack)) => {
                 tracing::debug!(?ack, "Unmatched message-ack");
@@ -591,15 +717,71 @@ impl Session {
     async fn handle_command(&mut self, state: &mut ConnectionState, command: Command) -> anyhow::Result<()> {
         match command {
             Command::SendText { to, text, id } => {
-                if let Err(error) = self.send_text(state, &to, &text, id).await {
-                    self.sink.emit(&Event::MessageFailed {
+                match self
+                    .send_message(state, &to, CspE2eMessageType::Text, text.into_bytes(), id)
+                    .await
+                {
+                    Ok(()) => self.sink.emit(&Event::MessageSent {
+                        to,
+                        id: id.to_string(),
+                    }),
+                    Err(error) => {
+                        self.sink.emit(&Event::MessageFailed {
+                            to,
+                            id: id.to_string(),
+                            error: format!("{error:#}"),
+                        });
+                        // An error in the middle of the flow may corrupt the protocol state -> reconnect.
+                        return Err(error);
+                    },
+                }
+            },
+            Command::SendFile { to, path, caption, id } => {
+                // Encrypt and upload in the background, then continue with `SendPrepared`
+                let context = self.files.clone();
+                let internal = self.internal_tx.clone();
+                drop(tokio::spawn(async move {
+                    let command = match file::prepare_upload(&context, path, caption).await {
+                        Ok(body) => Command::SendPrepared {
+                            to,
+                            id,
+                            message_type: CspE2eMessageType::File,
+                            body,
+                        },
+                        Err(error) => Command::FileFailed {
+                            to,
+                            id,
+                            error: format!("{error:#}"),
+                        },
+                    };
+                    let _ = internal.send(command);
+                }));
+            },
+            Command::SendPrepared {
+                to,
+                id,
+                message_type,
+                body,
+            } => match self.send_message(state, &to, message_type, body, id).await {
+                Ok(()) => self.sink.emit(&Event::FileSent {
+                    to,
+                    id: id.to_string(),
+                }),
+                Err(error) => {
+                    self.sink.emit(&Event::FileFailed {
                         to,
                         id: id.to_string(),
                         error: format!("{error:#}"),
                     });
-                    // An error in the middle of the flow may corrupt the protocol state -> reconnect.
                     return Err(error);
-                }
+                },
+            },
+            Command::FileFailed { to, id, error } => {
+                self.sink.emit(&Event::FileFailed {
+                    to,
+                    id: id.to_string(),
+                    error,
+                });
             },
             Command::AddContact { identity } => {
                 let result = match ThreemaId::try_from(identity.as_str()) {
@@ -617,6 +799,94 @@ impl Session {
     }
 
     // --- Incoming messages from the chat server (leader only) ----------------------------------
+
+    /// libthreema discards (and acknowledges) message types it does not know, which would lose
+    /// file messages. They are therefore decrypted and handled here; everything else is
+    /// returned to be processed by libthreema.
+    async fn try_handle_file_message(
+        &mut self,
+        state: &mut ConnectionState,
+        message: MessageWithMetadataBox,
+    ) -> anyhow::Result<Option<MessageWithMetadataBox>> {
+        let sender = message.sender_identity;
+        let known = {
+            let store = self.store.borrow();
+            if store.blocked.contains(&sender) || store.seen_messages.contains(&(sender, message.id)) {
+                // libthreema takes care of blocked senders and duplicates
+                return Ok(Some(message));
+            }
+            store.contacts.get(&sender).map(|contact| *contact.public_key.0.as_bytes())
+        };
+        let public_key = match known {
+            Some(public_key) => public_key,
+            None => {
+                // Only look up unknown senders if it is a file message (peek without the key is
+                // not possible), so try the directory and let libthreema handle failures.
+                match self.lookup_directory(sender).await {
+                    Ok(contact) => *contact.public_key.0.as_bytes(),
+                    Err(_) => return Ok(Some(message)),
+                }
+            },
+        };
+        let decoded = match decode_incoming_message(&message.bytes, &self.client_key, &public_key) {
+            Ok(decoded) if decoded.message_type == FILE_MESSAGE_TYPE => decoded,
+            _ => return Ok(Some(message)),
+        };
+        if self.csp_nonces.0.borrow().contains(&Nonce(decoded.nonce)) {
+            // Replayed nonce: libthreema discards it
+            return Ok(Some(message));
+        }
+        let json = match FileJson::parse(&decoded.body) {
+            Ok(json) => json,
+            Err(error) => {
+                self.sink.log("warn", format!("Invalid file message from {sender}: {error:#}"));
+                return Ok(Some(message));
+            },
+        };
+        if known.is_none() {
+            // Create the contact (reflected as ContactSync) before storing its message
+            let _ = self.ensure_contact(state, sender).await?;
+        }
+
+        // 1. Reflect to the other devices, 2. acknowledge at the chat server (like Desktop)
+        let _ = self.csp_nonces.0.borrow_mut().insert(Nonce(decoded.nonce));
+        let _ = self.store.borrow_mut().seen_messages.insert((sender, message.id));
+        self.reflect_own(
+            &mut state.conn,
+            d2d::envelope::Content::IncomingMessage(d2d::IncomingMessage {
+                sender_identity: sender.to_string(),
+                message_id: message.id.0,
+                created_at: decoded.created_at,
+                r#type: CspE2eMessageType::File as i32,
+                body: decoded.body,
+                nonce: decoded.nonce.to_vec(),
+            }),
+        )
+        .await?;
+        if message.flags.0 & MessageFlags::NO_SERVER_ACKNOWLEDGEMENT == 0 {
+            state
+                .conn
+                .send_csp(&CspOutgoing::MessageAck(MessageAck {
+                    sender_identity: sender,
+                    id: message.id,
+                }))
+                .await?;
+        }
+        self.sink.log("info", format!("File message {:016x} received", message.id.0));
+
+        self.spawn_download(ReceivedFile {
+            direction: "in",
+            peer: sender.to_string(),
+            id: message.id.0,
+            created_at: decoded.created_at,
+            json,
+        });
+        Ok(None)
+    }
+
+    fn spawn_download(&self, file: ReceivedFile) {
+        drop(tokio::spawn(file::download(self.files.clone(), file)));
+    }
 
     async fn run_incoming_message(
         &mut self,
@@ -790,6 +1060,19 @@ impl Session {
                         }
                     },
                     Ok(CspE2eMessageType::TypingIndicator) => return,
+                    Ok(CspE2eMessageType::File) => {
+                        match FileJson::parse(&message.body) {
+                            Ok(json) => self.spawn_download(ReceivedFile {
+                                direction: "in",
+                                peer: from,
+                                id: message.message_id,
+                                created_at: message.created_at,
+                                json,
+                            }),
+                            Err(error) => self.sink.log("warn", format!("Invalid file message: {error:#}")),
+                        }
+                        return;
+                    },
                     _ => Event::Unsupported {
                         from,
                         id: message.message_id.to_string(),
@@ -801,13 +1084,24 @@ impl Session {
             },
             Some(Content::OutgoingMessage(message)) => {
                 let Some(to) = contact_identity(&message.conversation) else { return };
-                if CspE2eMessageType::try_from(message.r#type) == Ok(CspE2eMessageType::Text) {
-                    self.sink.emit(&Event::MessageOut {
+                match CspE2eMessageType::try_from(message.r#type) {
+                    Ok(CspE2eMessageType::Text) => self.sink.emit(&Event::MessageOut {
                         to,
                         id: message.message_id.to_string(),
                         created_at: message.created_at,
                         text: String::from_utf8_lossy(&message.body).into_owned(),
-                    });
+                    }),
+                    Ok(CspE2eMessageType::File) => match FileJson::parse(&message.body) {
+                        Ok(json) => self.spawn_download(ReceivedFile {
+                            direction: "out",
+                            peer: to,
+                            id: message.message_id,
+                            created_at: message.created_at,
+                            json,
+                        }),
+                        Err(error) => self.sink.log("warn", format!("Invalid file message: {error:#}")),
+                    },
+                    _ => {},
                 }
             },
             Some(Content::ContactSync(sync)) => self.handle_contact_sync(sync),
@@ -880,14 +1174,22 @@ impl Session {
         Ok(())
     }
 
-    async fn send_text(&mut self, state: &mut ConnectionState, to: &str, text: &str, id: u64) -> anyhow::Result<()> {
+    /// Sends a 1:1 message: reflect `OutgoingMessage`, send via CSP, wait for the message-ack,
+    /// reflect `OutgoingMessageUpdate` (sent).
+    async fn send_message(
+        &mut self,
+        state: &mut ConnectionState,
+        to: &str,
+        message_type: CspE2eMessageType,
+        body: Vec<u8>,
+        id: u64,
+    ) -> anyhow::Result<()> {
         let receiver = ThreemaId::try_from(to).map_err(|error| anyhow!("Invalid Threema ID: {error}"))?;
         let public_key = self.ensure_contact(state, receiver).await?;
         state.conn.wait_until_authenticated().await?;
 
         let created_at = utc_now_ms();
         let nonce = crypto::random_nonce();
-        let body = text.as_bytes().to_vec();
         let flags = MessageFlags::SEND_PUSH_NOTIFICATION;
         let bytes = encode_outgoing_message(&OutgoingText {
             sender: self.own_identity,
@@ -899,7 +1201,7 @@ impl Session {
             created_at,
             flags,
             nonce,
-            message_type: CspE2eMessageType::Text,
+            message_type,
             body: &body,
         })?;
         self.csp_nonces.0.borrow_mut().insert(Nonce(nonce));
@@ -916,7 +1218,7 @@ impl Session {
                 message_id: id,
                 thread_message_id: None,
                 created_at,
-                r#type: CspE2eMessageType::Text as i32,
+                r#type: message_type as i32,
                 body,
                 nonces: vec![nonce.to_vec()],
             }),
@@ -955,11 +1257,6 @@ impl Session {
             }),
         )
         .await?;
-
-        self.sink.emit(&Event::MessageSent {
-            to: to.to_owned(),
-            id: id.to_string(),
-        });
         Ok(())
     }
 
@@ -1171,15 +1468,9 @@ pub async fn run_session(
                 () = tokio::time::sleep_until(wake) => break,
                 command = commands.recv() => match command {
                     None => return Ok(()),
-                    Some(Command::SendText { to, id, .. }) => sink.emit(&Event::MessageFailed {
-                        to,
-                        id: id.to_string(),
-                        error: "Not connected".to_owned(),
-                    }),
-                    Some(Command::AddContact { identity }) => sink.emit(&Event::Error {
-                        message: format!("Not connected, {identity} not added"),
-                    }),
+                    Some(command) => command.reject(sink),
                 },
+                Some(command) = session.internal_rx.recv() => command.reject(sink),
             }
         }
         backoff = (backoff * 2).min(Duration::from_secs(300));
@@ -1255,7 +1546,7 @@ mod tests {
     }
     use rand::Rng as _;
 
-    use super::{OutgoingText, encode_outgoing_message};
+    use super::{OutgoingText, decode_incoming_message, encode_outgoing_message};
     use crate::{
         events::EventSink,
         profile::ContactInfo,
@@ -1286,6 +1577,39 @@ mod tests {
     #[test]
     fn reflected_envelope_from_libthreema_is_readable() {
         run_roundtrip(true);
+    }
+
+    /// File messages are decrypted by ourselves (libthreema discards them).
+    #[test]
+    fn file_message_is_decoded() {
+        let alice_key: [u8; 32] = rand::thread_rng().r#gen();
+        let bob_key: [u8; 32] = rand::thread_rng().r#gen();
+        let nonce = crate::crypto::random_nonce();
+        let body = br#"{"j":1,"k":"00","b":"00","m":"image/jpeg","s":5}"#;
+        let bytes = encode_outgoing_message(&OutgoingText {
+            sender: ThreemaId::try_from("TESTAAAA").unwrap(),
+            receiver: ThreemaId::try_from("TESTBBBB").unwrap(),
+            client_key: &alice_key,
+            receiver_public_key: &public_key(&bob_key),
+            nickname: "Alice",
+            id: 42,
+            created_at: 1_765_000_000_123,
+            flags: MessageFlags::SEND_PUSH_NOTIFICATION,
+            nonce,
+            message_type: CspE2eMessageType::File,
+            body,
+        })
+        .unwrap();
+
+        let decoded = decode_incoming_message(&bytes, &bob_key, &public_key(&alice_key)).unwrap();
+        assert_eq!(decoded.message_type, crate::file::FILE_MESSAGE_TYPE);
+        assert_eq!(decoded.body, body);
+        assert_eq!(decoded.nonce, nonce);
+        assert_eq!(decoded.created_at, 1_765_000_000_123);
+        assert_eq!(crate::file::FileJson::parse(&decoded.body).unwrap().media_type, "image/jpeg");
+
+        // Wrong key -> error (message is then left to libthreema)
+        assert!(decode_incoming_message(&bytes, &alice_key, &public_key(&alice_key)).is_err());
     }
 
     fn run_roundtrip(multi_device: bool) {

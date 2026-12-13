@@ -31,10 +31,14 @@ static int compareOwnMessages(const TOwnMessage *p1, const TOwnMessage *p2)
 CThreemaProto::CThreemaProto(const char *szModuleName, const wchar_t *wszUserName) :
 	PROTO<CThreemaProto>(szModuleName, wszUserName),
 	m_arOwnMsg(10, compareOwnMessages),
+	m_arTransfers(1, PtrKeySortT),
 	m_wszGroup(this, "GroupName", L"Threema"),
 	m_wszDeviceLabel(this, "DeviceLabel", L"Miranda NG")
 {
 	HookProtoEvent(ME_OPT_INITIALISE, &CThreemaProto::OnOptionsInit);
+
+	// Received files are stored as already downloaded cloud files
+	CreateProtoService(PS_OFFLINEFILE, &CThreemaProto::SvcOfflineFile);
 
 	// Netlib user: required so that debugLogA() output appears in the Netlib log
 	// (closed automatically by PROTO_INTERFACE's destructor)
@@ -76,11 +80,11 @@ INT_PTR CThreemaProto::GetCaps(int type, MCONTACT)
 {
 	switch (type) {
 	case PFLAGNUM_1:
-		return PF1_IM | PF1_BASICSEARCH | PF1_ADDSEARCHRES | PF1_SERVERCLIST;
+		return PF1_IM | PF1_FILE | PF1_BASICSEARCH | PF1_ADDSEARCHRES | PF1_SERVERCLIST;
 	case PFLAGNUM_2:
 		return PF2_ONLINE;
 	case PFLAGNUM_4:
-		return PF4_NOCUSTOMAUTH | PF4_NOAUTHDENYREASON | PF4_SUPPORTTYPING | PF4_IMSENDOFFLINE | PF4_SERVERMSGID;
+		return PF4_NOCUSTOMAUTH | PF4_NOAUTHDENYREASON | PF4_SUPPORTTYPING | PF4_IMSENDOFFLINE | PF4_OFFLINEFILES | PF4_SERVERMSGID;
 	case PFLAG_UNIQUEIDTEXT:
 		return (INT_PTR)TranslateT("Threema ID");
 	}
