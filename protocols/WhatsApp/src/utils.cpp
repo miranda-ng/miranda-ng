@@ -287,6 +287,7 @@ int WhatsAppProto::WSSend(const ProtobufCMessage &msg)
 	MBinBuffer buf(proto::Serialize(&msg));
 	debugLogA("Sending node:\n%s", protobuf_c_text_to_string(&msg).c_str());
 
+	mir_cslock lck(m_csSend);
 	MBinBuffer payload = m_noise->encodeFrame(buf.data(), buf.length());
 	m_ws->sendBinary(payload.data(), payload.length());
 	return 0;
@@ -306,6 +307,8 @@ int WhatsAppProto::WSSendNode(WANode &node)
 	WAWriter writer;
 	writer.writeNode(&node);
 
+	// sent from the network thread and from the keep-alive timer: encrypt and send in one go
+	mir_cslock lck(m_csSend);
 	MBinBuffer encData = m_noise->encrypt(writer.body.data(), writer.body.length());
 	MBinBuffer payload = m_noise->encodeFrame(encData.data(), encData.length());
 	m_ws->sendBinary(payload.data(), payload.length());

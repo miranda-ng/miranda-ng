@@ -390,6 +390,12 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	std::atomic<int> m_iOfflineStanzas { 0 };   // offline stanzas since the last request
 	std::atomic<uint64_t> m_iOfflineLastTick { 0 }; // GetTickCount64() of the last request or offline stanza
 
+	// noise frames can be split across websocket messages: unprocessed received bytes
+	MBinBuffer m_recvBuf;
+
+	// serializes encryption and sending, the noise write counter must match the send order
+	mir_cs m_csSend;
+
 	void RequestOfflineBatch();
 	void NoteOfflineStanza(const WANode &node);
 	void CheckOfflineCatchUp();

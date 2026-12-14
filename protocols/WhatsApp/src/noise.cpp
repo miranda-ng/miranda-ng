@@ -125,12 +125,12 @@ size_t WANoise::decodeFrame(const uint8_t *&p, size_t &cbLen)
 
 	// ppro->debugLogA("got payload of size %d", payloadLen);
 
-	cbLen -= 3;
-	if (payloadLen > cbLen) {
-		ppro->debugLogA("payload length %d exceeds capacity %d", payloadLen, cbLen);
+	// incomplete frame: leave p and cbLen untouched, the caller keeps the bytes
+	// and calls again when the rest has arrived (AI-assisted change, review before use)
+	if (payloadLen > cbLen - 3)
 		return 0;
-	}
 
+	cbLen -= 3;
 	p += 3;
 	return payloadLen;
 }
