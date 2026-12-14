@@ -52,6 +52,12 @@ void WhatsAppProto::ServerThreadWorker()
 	if (!m_signalStore)
 		m_signalStore = new MSignalStore(this, "");
 
+	// a new session: OnLoggedOut() of the previous one has set m_bTerminated, and it was
+	// never cleared, so after a reconnect process() stopped after the first node and
+	// ShutdownSession() did nothing (AI-assisted fix, review before use)
+	m_bTerminated = false;
+	m_bOfflineCatchUp = false;
+
 	delete m_noise;
 	m_noise = new WANoise(this);
 	m_noise->init();
@@ -118,9 +124,6 @@ void WebSocket<WhatsAppProto>::process(const uint8_t *pRecv, size_t cbRecvLen)
 					p->debugLogA("cannot handle incoming node <%s type=%s>", pNode->title.c_str(), pNode->getAttr("type") ? pNode->getAttr("type") : "");
 
 				delete pNode;
-
-				if (p->m_bTerminated)
-					break;
 			}
 			else {
 				ptrA tmp((char *)mir_alloc(buf.length() * 2 + 1));
