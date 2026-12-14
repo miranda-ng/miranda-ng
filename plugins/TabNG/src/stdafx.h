@@ -55,6 +55,7 @@
 #include <m_history.h>
 #include <m_icolib.h>
 #include <m_imgsrvc.h>
+#include <m_json.h>
 #include <m_langpack.h>
 #include <m_message.h>
 #include <m_metacontacts.h>
@@ -150,3 +151,9 @@ CMStringW GetInitials(const wchar_t *pwszName);
 uint32_t  ColorFromString(const wchar_t *pwszName);
 COLORREF  ToColorRef(uint32_t rgb);
 void      CopyTextToClipboard(HWND hwnd, const wchar_t *pwszText);
+
+// receipts: the core only fires ME_DB_EVENT_DELIVERED, TabNG keeps the state in the
+// JSON part of the own event so the double tick survives a restart
+#define JSON_DELIVERED "dlv"
+bool      IsEventDelivered(const DB::EventInfo &dbei);
+void      StoreDelivered(MEVENT hEvent);

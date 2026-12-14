@@ -120,3 +120,27 @@ void CopyTextToClipboard(HWND hwnd, const wchar_t *pwszText)
 	if (!bOk)
 		ReportNotice(TranslateT("The text could not be copied to the clipboard."));
 }
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Delivery receipts
+
+bool IsEventDelivered(const DB::EventInfo &dbei)
+{
+	if (!(dbei.flags & DBEF_JSON) || dbei.pBlob == nullptr)
+		return false;
+
+	auto &json = dbei.getJson();
+	return json.find(JSON_DELIVERED) != json.end();
+}
+
+// called in the UI thread for every ME_DB_EVENT_DELIVERED, also without an open window
+void StoreDelivered(MEVENT hEvent)
+{
+	DB::EventInfo dbei(hEvent);
+	if (!dbei || !dbei.bSent || IsEventDelivered(dbei))
+		return;
+
+	DBVARIANT dbv = { DBVT_BYTE };
+	dbv.bVal = 1;
+	db_event_setJson(hEvent, JSON_DELIVERED, &dbv);
+}
