@@ -414,7 +414,11 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	CMStringA GenerateMessageId();
 	CMStringA GetAppVersionString() const;
 	CMStringA GetMessageText(const Wa__Message *pMessage, CMStringA *pszReplyId = nullptr);
-	void GetMessageContent(CMStringA &txt, const char *szType, const char *szUrl, const char *szMimetype, const char *szDirectPath, const ProtobufCBinaryData &szMediaKey, const char *szCaption = nullptr);
+
+	// incoming media (photos, videos, audio, documents, stickers) as offline file events
+	bool AddMediaEvent(MCONTACT hContact, const Wa__Message *pMessage, DB::EventInfo &dbei);
+	void __cdecl OfflineFileThread(void *param);
+	INT_PTR __cdecl SvcOfflineFile(WPARAM, LPARAM);
 	bool ProcessMessage(WAMSG type, const Wa__WebMessageInfo &msg);
 	bool CreateMsgParticipant(WANode *pParticipants, const WAJid &jid, const MBinBuffer &orig, const char *pszMediaType = nullptr);
 	int  SendMessageBody(const char *jid, Wa__Message &body, const char *pszMediaType = nullptr, CMStringA *pszMsgId = nullptr);

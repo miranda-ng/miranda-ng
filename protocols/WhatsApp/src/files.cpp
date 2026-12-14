@@ -369,5 +369,205 @@ void WhatsAppProto::OnSendOfflineFile(DB::EventInfo &dbei, DB::FILE_BLOB &blob, 
 		blob.setUrl(ft->szUrl);
 		blob.setLocalName(blob.getName());
 		blob.complete(st.st_size);
+
+		// keep the media key: the file can be downloaded again if the local copy is gone
+		auto &root = dbei.setJson();
+		root << CHAR_PARAM("mk", ptrA(mir_base64_encode(ft->mediaKey.data(), ft->mediaKey.length())))
+			<< CHAR_PARAM("mt", g_pszMediaKeyInfo[ft->mediaType]);
 	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Receiving files (offline file events created by AddMediaEvent, see utils.cpp)
+//
+// AI NOTICE: media download was created with AI assistance (Claude, Anthropic) - review before use.
+
+// encrypted media file: AES-256-CBC(file) + first 10 bytes of HMAC-SHA256(iv + ciphertext).
+// The MAC (and the SHA-256 of the whole encrypted file, if known) is checked; returns the
+// size of the decrypted file or -1
+static int64_t DecryptMediaFile(const wchar_t *pwszIn, const wchar_t *pwszOut, const WAMediaKeys &keys, const MBinBuffer &encSha)
+{
+	FILE *in = _wfopen(pwszIn, L"rb");
+	if (in == nullptr)
+		return -1;
+
+	_fseeki64(in, 0, SEEK_END);
+	int64_t cbTotal = _ftelli64(in);
+	_fseeki64(in, 0, SEEK_SET);
+	if (cbTotal < 16 + 10 || (cbTotal - 10) % 16) {
+		fclose(in);
+		return -1;
+	}
+
+	FILE *out = _wfopen(pwszOut, L"wb");
+	if (out == nullptr) {
+		fclose(in);
+		return -1;
+	}
+
+	HMAC_CTX *hmac = HMAC_CTX_new();
+	EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+	EVP_MD_CTX *md = EVP_MD_CTX_new();
+	bool bOk = hmac && ctx && md
+		&& HMAC_Init_ex(hmac, keys.macKey, 32, EVP_sha256(), nullptr) && HMAC_Update(hmac, keys.iv, sizeof(keys.iv))
+		&& EVP_DigestInit_ex(md, EVP_sha256(), nullptr)
+		&& EVP_DecryptInit_ex(ctx, EVP_aes_256_cbc(), nullptr, keys.cipherKey, keys.iv);
+
+	static const size_t CHUNK = 65536;
+	std::vector<uint8_t> buf(CHUNK), plain(CHUNK + 32);
+	int64_t cbLeft = cbTotal - 10, cbWritten = 0;
+	while (bOk && cbLeft > 0) {
+		size_t n = (cbLeft < (int64_t)CHUNK) ? (size_t)cbLeft : CHUNK;
+		if (fread(buf.data(), 1, n, in) != n) {
+			bOk = false;
+			break;
+		}
+		cbLeft -= n;
+
+		int cbOut = 0;
+		bOk = HMAC_Update(hmac, buf.data(), n) && EVP_DigestUpdate(md, buf.data(), n)
+			&& EVP_DecryptUpdate(ctx, plain.data(), &cbOut, buf.data(), (int)n);
+		if (bOk && cbOut > 0)
+			bOk = fwrite(plain.data(), 1, cbOut, out) == (size_t)cbOut;
+		cbWritten += cbOut;
+	}
+
+	uint8_t mac[10], calc[EVP_MAX_MD_SIZE];
+	unsigned cbCalc = 0;
+	if (bOk)
+		bOk = fread(mac, 1, sizeof(mac), in) == sizeof(mac) && EVP_DigestUpdate(md, mac, sizeof(mac));
+	if (bOk)
+		bOk = HMAC_Final(hmac, calc, &cbCalc) && cbCalc >= sizeof(mac) && !memcmp(calc, mac, sizeof(mac));
+
+	if (bOk) {
+		int cbOut = 0;
+		bOk = EVP_DecryptFinal_ex(ctx, plain.data(), &cbOut) == 1;
+		if (bOk && cbOut > 0)
+			bOk = fwrite(plain.data(), 1, cbOut, out) == (size_t)cbOut;
+		cbWritten += cbOut;
+	}
+
+	if (bOk && encSha.length() == 32) {
+		uint8_t digest[EVP_MAX_MD_SIZE];
+		unsigned cbDigest = 0;
+		bOk = EVP_DigestFinal_ex(md, digest, &cbDigest) && cbDigest == 32 && !memcmp(digest, encSha.data(), 32);
+	}
+
+	if (md) EVP_MD_CTX_free(md);
+	if (ctx) EVP_CIPHER_CTX_free(ctx);
+	if (hmac) HMAC_CTX_free(hmac);
+	fclose(out);
+	fclose(in);
+	return bOk ? cbWritten : -1;
+}
+
+struct DownloadProgress
+{
+	MEVENT hDbEvent;
+	int64_t iSize;
+};
+
+static void __cdecl OnDownloadProgress(size_t iProgress, void *pParam)
+{
+	auto *p = (DownloadProgress *)pParam;
+
+	// the encrypted file is a bit larger than the result: never report "complete" here
+	int64_t iDone = (int64_t)iProgress;
+	if (p->iSize > 0 && iDone >= p->iSize)
+		iDone = p->iSize - 1;
+
+	DBVARIANT dbv = { DBVT_DWORD };
+	dbv.dVal = (uint32_t)iDone;
+	db_event_setJson(p->hDbEvent, "ft", &dbv);
+}
+
+static void ResetProgress(MEVENT hDbEvent)
+{
+	DBVARIANT dbv = { DBVT_DWORD };
+	dbv.dVal = 0;
+	db_event_setJson(hDbEvent, "ft", &dbv);
+}
+
+static MBinBuffer DecodeBase64(const std::string &str)
+{
+	MBinBuffer ret;
+	size_t cbLen = 0;
+	if (void *p = mir_base64_decode(str.c_str(), &cbLen)) {
+		ret.assign(p, cbLen);
+		mir_free(p);
+	}
+	return ret;
+}
+
+void WhatsAppProto::OfflineFileThread(void *param)
+{
+	std::unique_ptr<OFDTHREAD> ofd((OFDTHREAD *)param); // the destructor releases the event lock
+
+	DB::EventInfo dbei(ofd->hDbEvent);
+	if (!dbei || mir_strcmp(dbei.szModule, m_szModuleName) || dbei.eventType != EVENTTYPE_FILE || !(dbei.flags & DBEF_JSON))
+		return;
+
+	DB::FILE_BLOB blob(dbei);
+	CMStringA szUrl(blob.getUrl());
+	if (szUrl.IsEmpty())
+		return;
+	if (strncmp(szUrl, "https://", 8))
+		szUrl = directPath2url(szUrl);
+
+	// "copy link": the file on the server is encrypted, but the link is all there is
+	if (ofd->bCopy) {
+		ofd->wszPath = Utf2T(szUrl).get();
+		ofd->pCallback->Invoke(*ofd);
+		return;
+	}
+
+	auto &root = dbei.getJson();
+	MBinBuffer key(DecodeBase64(root["mk"].as_string())), encSha(DecodeBase64(root["fh"].as_string()));
+	CMStringA szKeyType(root["mt"].as_mstring());
+	if (key.length() != 32 || szKeyType.IsEmpty()) {
+		debugLogW(L"No media key for %s, cannot download it", blob.getName());
+		return;
+	}
+
+	MFilePath wszTmp(ofd->wszPath);
+	wszTmp.Append(L".part");
+
+	MHttpRequest req(REQUEST_GET);
+	req.flags = NLHRF_HTTP11 | NLHRF_SSL | NLHRF_NODUMP;
+	req.m_szUrl = szUrl;
+	req.AddHeader("Origin", "https://web.whatsapp.com");
+
+	DownloadProgress progress = { ofd->hDbEvent, blob.getSize() };
+	debugLogW(L"Downloading %s", blob.getName());
+	NLHR_PTR reply(Netlib_DownloadFile(m_hNetlibUser, &req, wszTmp, OnDownloadProgress, &progress));
+	if (!reply || reply->resultCode != 200) {
+		debugLogA("Media download failed with code %d", reply ? reply->resultCode : -1);
+		DeleteFileW(wszTmp);
+		ResetProgress(ofd->hDbEvent);
+		return;
+	}
+
+	WAMediaKeys keys(key.data(), key.length(), szKeyType);
+	int64_t iSize = DecryptMediaFile(wszTmp, ofd->wszPath, keys, encSha);
+	DeleteFileW(wszTmp);
+	if (iSize < 0) {
+		// wrong key, damaged or manipulated file: nothing is kept
+		debugLogW(L"Media file %s failed the integrity check, deleted", blob.getName());
+		DeleteFileW(ofd->wszPath);
+		ResetProgress(ofd->hDbEvent);
+		return;
+	}
+
+	DBVARIANT dbv = { DBVT_DWORD };
+	dbv.dVal = (uint32_t)iSize;
+	db_event_setJson(ofd->hDbEvent, "fs", &dbv);
+	db_event_setJson(ofd->hDbEvent, "ft", &dbv);
+
+	ofd->Finish();
+}
+
+INT_PTR WhatsAppProto::SvcOfflineFile(WPARAM wParam, LPARAM)
+{
+	ForkThread(&WhatsAppProto::OfflineFileThread, (void *)wParam);
+	return 0;
 }
