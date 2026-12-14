@@ -305,8 +305,23 @@ bool WhatsAppProto::ProcessMessage(WAMSG type, const Wa__WebMessageInfo &msg)
 	}
 	*/
 
+	// photos, videos, voice messages, documents and stickers become file events
+	bool bMedia = false;
+	if (pUser && (type.bPrivateChat || type.bGroupChat)) {
+		DB::EventInfo dbei;
+		dbei.iTimestamp = timestamp;
+		dbei.szId = msgId;
+		if (type.bOffline)
+			dbei.flags |= DBEF_READ;
+		if (key->fromme)
+			dbei.flags |= DBEF_SENT;
+		if (pUser->bIsGroupChat)
+			dbei.szUserId = participant;
+		bMedia = AddMediaEvent(pUser->hContact, body, dbei);
+	}
+
 	// try to extract some text
-	if (pUser) {
+	if (pUser && !bMedia) {
 		CMStringA szReplyId;
 		CMStringA szMessageText(GetMessageText(body, &szReplyId));
 		if (!szMessageText.IsEmpty()) {
