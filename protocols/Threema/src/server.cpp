@@ -228,6 +228,48 @@ void CThreemaProto::AddIncomingMessage(const JSONNode &root, bool bSent)
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
+// Delivery receipts (main thread)
+//
+// AI NOTICE: receipt handling was created with AI assistance (Claude, Anthropic) - review before use.
+//
+// Reported the usual Miranda way so message windows can show them:
+//   "received" -> db_event_delivered()                 (two grey ticks)
+//   "read"     -> contact setting RemoteRead = hEvent  (two blue ticks)
+// The bridge also forwards receipts that another device of ours has sent for incoming
+// messages (reflected): those mark the incoming message as read here as well.
+
+void CThreemaProto::ProcessReceipt(const char *pszMsgId, bool bRead)
+{
+	MEVENT hEvent = db_event_getById(m_szModuleName, pszMsgId);
+	if (hEvent == 0)
+		return;
+
+	DB::EventInfo dbei(hEvent, false);
+	if (!dbei)
+		return;
+
+	MCONTACT hContact = db_event_getContact(hEvent);
+
+	if (!dbei.bSent) {
+		if (bRead && !dbei.bRead)
+			db_event_markRead(hContact, hEvent, true);
+		return;
+	}
+
+	db_event_delivered(hContact, hEvent); // a read message has been delivered as well
+
+	if (bRead) {
+		// RemoteRead only moves forward, receipts may arrive out of order
+		MEVENT hOld = getDword(hContact, "RemoteRead");
+		if (hOld != hEvent) {
+			DB::EventInfo old(hOld, false);
+			if (!old || old.getUnixtime() <= dbei.getUnixtime())
+				setDword(hContact, "RemoteRead", hEvent);
+		}
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
 // Session events (main thread)
 
 void CThreemaProto::OnSessionEvent(const JSONNode &root)
@@ -289,7 +331,12 @@ void CThreemaProto::OnSessionEvent(const JSONNode &root)
 				root["typing"].as_bool() ? 15 : PROTOTYPE_CONTACTTYPING_OFF);
 	}
 	else if (szType == "receipt") {
-		debugLogA("Delivery receipt (%s) from %s", root["status"].as_string().c_str(), root["from"].as_string().c_str());
+		CMStringA szStatus(root["status"].as_string().c_str());
+		debugLogA("Delivery receipt (%s) from %s", szStatus.c_str(), root["from"].as_string().c_str());
+
+		bool bRead = (szStatus == "read");
+		for (auto &it : root["ids"])
+			ProcessReceipt(it.as_string().c_str(), bRead);
 	}
 	else if (szType == "unsupported") {
 		JSONNode msg;
