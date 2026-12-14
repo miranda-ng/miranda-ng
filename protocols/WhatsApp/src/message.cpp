@@ -307,7 +307,8 @@ bool WhatsAppProto::ProcessMessage(WAMSG type, const Wa__WebMessageInfo &msg)
 
 	// try to extract some text
 	if (pUser) {
-		CMStringA szMessageText(GetMessageText(body));
+		CMStringA szReplyId;
+		CMStringA szMessageText(GetMessageText(body, &szReplyId));
 		if (!szMessageText.IsEmpty()) {
 			// for chats & group chats store message in profile
 			if (type.bPrivateChat || type.bGroupChat) {
@@ -315,6 +316,8 @@ bool WhatsAppProto::ProcessMessage(WAMSG type, const Wa__WebMessageInfo &msg)
 				dbei.iTimestamp = timestamp;
 				dbei.pBlob = szMessageText.GetBuffer();
 				dbei.szId = msgId;
+				if (!szReplyId.IsEmpty())
+					dbei.szReplyId = szReplyId;
 				if (type.bOffline)
 					dbei.flags |= DBEF_READ;
 				if (key->fromme)
