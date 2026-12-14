@@ -106,8 +106,22 @@ class MessageView : public D2DWindow
 	bool  m_bJumpHover = false;
 	int   m_iNewBelow = 0;
 
+	// text selection (positions inside ChatMessage::wszText)
+	struct SelPoint
+	{
+		ChatMessage *msg = nullptr;
+		UINT32 pos = 0;
+	};
+	SelPoint m_selAnchor, m_selFocus;
+	bool  m_bSelecting = false, m_bSelMoved = false;
+	POINT m_ptDown = {};
+	float m_selAutoScroll = 0;      // DIP per tick while dragging above/below the view
+
+	// briefly highlighted message (after jumping to a quoted message)
+	ChatMessage *m_pFlash = nullptr;
+
 	com_ptr<IDWriteTextFormat> m_fmtText, m_fmtTextItalic, m_fmtMeta, m_fmtDay, m_fmtEmptyTitle, m_fmtEmpty;
-	com_ptr<IDWriteTextFormat> m_fmtSmall, m_fmtFileName, m_fmtFileExt;
+	com_ptr<IDWriteTextFormat> m_fmtSmall, m_fmtFileName, m_fmtFileExt, m_fmtQuoteAuthor, m_fmtQuote;
 	com_ptr<ID2D1SolidColorBrush> m_linkBrush;   // drawing effect for links (bound to the render target)
 	com_ptr<ID2D1BitmapBrush> m_patternBrush;    // subtle background pattern
 	CMStringW m_wszHoverUrl;
@@ -144,6 +158,22 @@ class MessageView : public D2DWindow
 	void  DrawTicks(float x, float y, MsgState state, uint32_t color);
 	void  ShowContextMenu(int x, int y);
 	void  EnsureDeviceResources();
+
+	// text selection
+	bool  TextOrigin(const Row &row, float width, D2D1_POINT_2F &pt) const;
+	int   RowIndexOf(const ChatMessage *pMsg) const;
+	bool  HitTextPos(float x, float yContent, bool bClamp, SelPoint &out) const;
+	bool  OrderedSelection(SelPoint &start, SelPoint &end) const;
+	bool  GetSelRange(const ChatMessage *pMsg, UINT32 &s, UINT32 &e) const;
+	void  DrawSelection(const ChatMessage &msg, const D2D1_POINT_2F &origin);
+	void  SelectWord(const SelPoint &pt);
+	void  ValidateSelection();
+
+	// quotes
+	void  LayoutQuote(ChatMessage &msg, float textMax, float &quoteW);
+	D2D1_RECT_F QuoteRect(const Row &row, float width) const;
+	void  DrawQuote(const ChatMessage &msg, const D2D1_RECT_F &rc);
+	void  JumpToMessage(MEVENT hEvent);
 	CMStringW MetaText(const ChatMessage &msg) const;
 
 protected:
@@ -163,6 +193,12 @@ public:
 	void InvalidateAllLayouts();
 	void SaveScrollPos();
 	void ScrollPage(int iDir);            // PgUp/PgDn forwarded from the input box
+
+	bool HasSelection() const;
+	CMStringW GetSelectedText() const;
+	bool CopySelection();
+	void ClearSelection();
+	void SelectAll();
 };
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -213,6 +249,15 @@ class Composer : public D2DWindow
 	bool   m_bSendHover = false;
 	bool   m_bSwallowPasteChar = false;   // Ctrl+V was already handled in WM_KEYDOWN
 	bool   m_bEmojiHover = false;
+
+	// colour emoji drawn over the EDIT control (GDI can only draw them in black and white)
+	bool   m_bHasEmoji = false;
+	bool   m_bOverlayUnavailable = false;
+	float  m_overlayEm = 0;
+	com_ptr<ID2D1DCRenderTarget> m_dcrt;
+	com_ptr<IDWriteTextFormat> m_fmtOverlay;
+	void   PaintColorEmoji();
+	void   UpdateHasEmoji();
 
 	com_ptr<IDWriteTextFormat> m_fmtHint;
 

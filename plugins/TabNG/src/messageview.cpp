@@ -16,6 +16,8 @@
 #define TIMER_SMOOTH   1
 #define TIMER_SCROLLBAR 2
 #define TIMER_AUDIO    3
+#define TIMER_SELSCROLL 4
+#define TIMER_FLASH    5
 
 #define CMD_COPY       1
 #define CMD_QUOTE      2
@@ -58,6 +60,13 @@ static const float CARD_H         = 58.0f;
 static const float META_LINE_H    = 17.0f;
 static const uint32_t COLOR_CAUTION = 0xE59700;
 
+// quote box inside a bubble
+static const float QUOTE_BAR      = 4.0f;
+static const float QUOTE_PAD      = 8.0f;
+static const float QUOTE_PAD_Y    = 5.0f;
+static const float QUOTE_GAP      = 5.0f;
+static const float QUOTE_MAX_TEXT = 52.0f;   // about three lines
+
 static bool PtIn(const D2D1_RECT_F &rc, float x, float y)
 {
 	return x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom;
@@ -91,6 +100,10 @@ void MessageView::CreateFormats()
 	m_fmtSmall      = D2D::CreateFormat(12.5f);
 	m_fmtFileName   = D2D::CreateFormat(14.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
 	m_fmtFileExt    = D2D::CreateFormat(9.5f, DWRITE_FONT_WEIGHT_BOLD);
+	m_fmtQuoteAuthor = D2D::CreateFormat(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+	m_fmtQuote      = D2D::CreateFormat(12.5f);
+	if (m_fmtQuote)
+		m_fmtQuote->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
 	if (m_fmtSmall)
 		m_fmtSmall->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
 
@@ -176,6 +189,9 @@ void MessageView::LayoutMessage(ChatMessage &msg, float maxBubble)
 	msg.layout.reset();
 	msg.senderLayout.reset();
 	msg.senderH = 0;
+	msg.quoteAuthorLayout.reset();
+	msg.quoteTextLayout.reset();
+	msg.quoteH = 0;
 
 	if (msg.file) {
 		LayoutFileMessage(msg, maxBubble);
@@ -216,6 +232,11 @@ void MessageView::LayoutMessage(ChatMessage &msg, float maxBubble)
 		}
 	}
 
+	// quoted message above the text
+	float quoteW = 0;
+	if (!msg.bSystem && !msg.szQuoteId.IsEmpty())
+		LayoutQuote(msg, textMax, quoteW);
+
 	if (msg.bSystem) {
 		msg.bubbleW = std::min(maxBubble, msg.textW + 2 * BUBBLE_PAD_X + 8);
 		msg.bubbleH = msg.textH + 12;
@@ -249,8 +270,335 @@ void MessageView::LayoutMessage(ChatMessage &msg, float maxBubble)
 		msg.bubbleW = std::max(msg.textW, metaW) + 2 * BUBBLE_PAD_X;
 		msg.bubbleH = msg.textH + tmMeta.height + BUBBLE_PAD_TOP + BUBBLE_PAD_BOT;
 	}
-	msg.bubbleH += msg.senderH;
-	msg.bubbleW = std::max({ msg.bubbleW, senderW + 2 * BUBBLE_PAD_X, 60.0f });
+	msg.bubbleH += msg.senderH + msg.quoteH;
+	msg.bubbleW = std::max({ msg.bubbleW, senderW + 2 * BUBBLE_PAD_X, quoteW + 2 * BUBBLE_PAD_X, 60.0f });
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// quotes
+
+void MessageView::LayoutQuote(ChatMessage &msg, float textMax, float &quoteW)
+{
+	float inner = std::max(40.0f, textMax - QUOTE_BAR - 2 * QUOTE_PAD);
+	float authorW = 0, authorH = 0, textW = 0, textH = 0;
+
+	if (!msg.wszQuoteAuthor.IsEmpty()) {
+		msg.quoteAuthorLayout = D2D::CreateSingleLine(msg.wszQuoteAuthor, m_fmtQuoteAuthor.get(), inner);
+		if (msg.quoteAuthorLayout) {
+			DWRITE_TEXT_METRICS tm = {};
+			msg.quoteAuthorLayout->GetMetrics(&tm);
+			authorW = tm.width;
+			authorH = tm.height + 1;
+		}
+	}
+
+	if (m_fmtQuote && SUCCEEDED(D2D::DWrite()->CreateTextLayout(msg.wszQuoteText, msg.wszQuoteText.GetLength(), m_fmtQuote.get(), inner, QUOTE_MAX_TEXT, msg.quoteTextLayout.put()))) {
+		// at most about three lines, the rest ends with an ellipsis
+		com_ptr<IDWriteInlineObject> ellipsis;
+		if (SUCCEEDED(D2D::DWrite()->CreateEllipsisTrimmingSign(m_fmtQuote.get(), ellipsis.put()))) {
+			DWRITE_TRIMMING trim = { DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
+			msg.quoteTextLayout->SetTrimming(&trim, ellipsis.get());
+		}
+		if (msg.hQuoted == 0)
+			msg.quoteTextLayout->SetFontStyle(DWRITE_FONT_STYLE_ITALIC, { 0, (UINT32)msg.wszQuoteText.GetLength() });
+
+		DWRITE_TEXT_METRICS tm = {};
+		msg.quoteTextLayout->GetMetrics(&tm);
+		textW = tm.widthIncludingTrailingWhitespace;
+		textH = std::min(tm.height, QUOTE_MAX_TEXT);
+	}
+
+	msg.quoteH = QUOTE_PAD_Y + authorH + textH + QUOTE_PAD_Y + QUOTE_GAP;
+	quoteW = std::max(authorW, textW) + QUOTE_BAR + 2 * QUOTE_PAD;
+}
+
+D2D1_RECT_F MessageView::QuoteRect(const Row &row, float width) const
+{
+	const ChatMessage &msg = *row.pMsg;
+	auto rc = BubbleRect(row, width);
+	float top = rc.top + BUBBLE_PAD_TOP + msg.senderH;
+	return D2D1::RectF(rc.left + BUBBLE_PAD_X - 3, top, rc.right - BUBBLE_PAD_X + 3, top + msg.quoteH - QUOTE_GAP);
+}
+
+void MessageView::DrawQuote(const ChatMessage &msg, const D2D1_RECT_F &q)
+{
+	const Theme &th = CurTheme();
+	FillRoundRect(q, 6, th.bDark ? 0xFFFFFF : 0x000000, th.bDark ? 0.07f : 0.05f);
+
+	// coloured bar on the left: the rounded box clipped to the bar width
+	m_rt->PushAxisAlignedClip(D2D1::RectF(q.left, q.top, q.left + QUOTE_BAR, q.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+	FillRoundRect(q, 6, th.accent);
+	m_rt->PopAxisAlignedClip();
+
+	m_rt->PushAxisAlignedClip(q, D2D1_ANTIALIAS_MODE_ALIASED);
+
+	float x = q.left + QUOTE_BAR + QUOTE_PAD, y = q.top + QUOTE_PAD_Y;
+	if (msg.quoteAuthorLayout) {
+		DWRITE_TEXT_METRICS tm = {};
+		msg.quoteAuthorLayout->GetMetrics(&tm);
+		DrawLayout(x, y, msg.quoteAuthorLayout.get(), th.accent);
+		y += tm.height + 1;
+	}
+	DrawLayout(x, y, msg.quoteTextLayout.get(), th.textSecondary);
+	m_rt->PopAxisAlignedClip();
+}
+
+void MessageView::JumpToMessage(MEVENT hEvent)
+{
+	if (m_pSession == nullptr || hEvent == 0)
+		return;
+
+	float oldH = m_contentH;
+	ChatMessage *pMsg = m_pSession->FindOrLoadEvent(hEvent, 2000);
+	if (pMsg == nullptr) {
+		ReportNotice(TranslateT("The original message is not in the loaded history."));
+		return;
+	}
+
+	// older messages may have been loaded: keep the current view stable first
+	m_bLayoutDirty = true;
+	EnsureLayout(ClientSizeDip().width);
+	m_scroll += m_contentH - oldH;
+	m_scrollTarget += m_contentH - oldH;
+
+	int idx = RowIndexOf(pMsg);
+	if (idx >= 0) {
+		auto &row = m_rows[idx];
+		SetScroll(row.y + row.h / 2 - ClientSizeDip().height / 2, true);
+		m_pFlash = pMsg;
+		SetTimer(m_hwnd, TIMER_FLASH, 1200, nullptr);
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// text selection
+
+// top left corner of the text layout of a message (content coordinates)
+bool MessageView::TextOrigin(const Row &row, float width, D2D1_POINT_2F &pt) const
+{
+	if (row.pMsg == nullptr || !row.pMsg->layout)
+		return false;
+
+	const ChatMessage &msg = *row.pMsg;
+	auto rc = BubbleRect(row, width);
+	if (msg.bSystem)
+		pt = D2D1::Point2F(rc.left + BUBBLE_PAD_X, rc.top + 6);
+	else if (msg.file) {
+		if (msg.textH <= 0)
+			return false;
+		auto g = GetMediaGeom(row, width);
+		pt = D2D1::Point2F(g.caption.left, g.caption.top);
+	}
+	else pt = D2D1::Point2F(rc.left + BUBBLE_PAD_X, rc.top + BUBBLE_PAD_TOP + msg.senderH + msg.quoteH);
+	return true;
+}
+
+int MessageView::RowIndexOf(const ChatMessage *pMsg) const
+{
+	for (size_t i = 0; i < m_rows.size(); i++)
+		if (m_rows[i].pMsg == pMsg)
+			return (int)i;
+	return -1;
+}
+
+// bClamp: points between or beside bubbles snap to the nearest message (for dragging)
+bool MessageView::HitTextPos(float x, float yContent, bool bClamp, SelPoint &out) const
+{
+	if (m_rows.empty())
+		return false;
+
+	float width = m_layoutWidth;
+	const Row *pRow = nullptr;
+	for (auto &row : m_rows) {
+		if (row.pMsg == nullptr || !row.pMsg->layout)
+			continue;
+		if (yContent < row.y) {
+			if (bClamp && pRow == nullptr)
+				pRow = &row;      // above the first message
+			break;
+		}
+		pRow = &row;
+		if (yContent < row.y + row.h)
+			break;
+	}
+	if (pRow == nullptr)
+		return false;
+
+	D2D1_POINT_2F org;
+	if (!TextOrigin(*pRow, width, org))
+		return false;
+
+	if (!bClamp) {
+		auto rc = BubbleRect(*pRow, width);
+		if (x < rc.left || x >= rc.right || yContent < rc.top || yContent >= rc.bottom)
+			return false;
+	}
+
+	BOOL bTrailing = FALSE, bInside = FALSE;
+	DWRITE_HIT_TEST_METRICS htm = {};
+	if (FAILED(pRow->pMsg->layout->HitTestPoint(x - org.x, yContent - org.y, &bTrailing, &bInside, &htm)))
+		return false;
+	if (!bClamp && !bInside)
+		return false;
+
+	out.msg = pRow->pMsg;
+	out.pos = std::min<UINT32>(htm.textPosition + (bTrailing ? htm.length : 0), (UINT32)pRow->pMsg->wszText.GetLength());
+	return true;
+}
+
+bool MessageView::OrderedSelection(SelPoint &start, SelPoint &end) const
+{
+	if (m_selAnchor.msg == nullptr || m_selFocus.msg == nullptr)
+		return false;
+
+	int ia = RowIndexOf(m_selAnchor.msg), ifo = RowIndexOf(m_selFocus.msg);
+	if (ia < 0 || ifo < 0)
+		return false;
+
+	if (ia < ifo || (ia == ifo && m_selAnchor.pos <= m_selFocus.pos)) {
+		start = m_selAnchor;
+		end = m_selFocus;
+	}
+	else {
+		start = m_selFocus;
+		end = m_selAnchor;
+	}
+	return !(start.msg == end.msg && start.pos == end.pos);
+}
+
+bool MessageView::GetSelRange(const ChatMessage *pMsg, UINT32 &s, UINT32 &e) const
+{
+	SelPoint start, end;
+	if (!OrderedSelection(start, end))
+		return false;
+
+	int iStart = RowIndexOf(start.msg), iEnd = RowIndexOf(end.msg), i = RowIndexOf(pMsg);
+	if (i < iStart || i > iEnd)
+		return false;
+
+	s = (pMsg == start.msg) ? start.pos : 0;
+	e = (pMsg == end.msg) ? end.pos : (UINT32)pMsg->wszText.GetLength();
+	return e > s;
+}
+
+void MessageView::DrawSelection(const ChatMessage &msg, const D2D1_POINT_2F &origin)
+{
+	UINT32 s, e;
+	if (!msg.layout || !GetSelRange(&msg, s, e))
+		return;
+
+	UINT32 count = 0;
+	msg.layout->HitTestTextRange(s, e - s, origin.x, origin.y, nullptr, 0, &count);
+	if (count == 0)
+		return;
+
+	std::vector<DWRITE_HIT_TEST_METRICS> rects(count);
+	if (FAILED(msg.layout->HitTestTextRange(s, e - s, origin.x, origin.y, rects.data(), count, &count)))
+		return;
+
+	for (UINT32 i = 0; i < count; i++) {
+		auto &r = rects[i];
+		FillRect(D2D1::RectF(r.left, r.top, r.left + std::max(r.width, 3.0f), r.top + r.height), CurTheme().tickRead, 0.35f);
+	}
+}
+
+void MessageView::SelectWord(const SelPoint &pt)
+{
+	if (pt.msg == nullptr)
+		return;
+
+	const CMStringW &t = pt.msg->wszText;
+	int len = t.GetLength(), a = std::min<int>(pt.pos, len), b = a;
+	auto isWord = [](wchar_t c) { return iswalnum(c) || c == '_' || c >= 0x80; };
+	if (a < len && !isWord(t[a]) && a > 0 && isWord(t[a - 1]))
+		a--, b--;
+	while (a > 0 && isWord(t[a - 1]))
+		a--;
+	while (b < len && isWord(t[b]))
+		b++;
+	if (a == b && b < len)
+		b++;
+
+	m_selAnchor = { pt.msg, (UINT32)a };
+	m_selFocus = { pt.msg, (UINT32)b };
+	Invalidate();
+}
+
+bool MessageView::HasSelection() const
+{
+	SelPoint s, e;
+	return OrderedSelection(s, e);
+}
+
+CMStringW MessageView::GetSelectedText() const
+{
+	CMStringW ret;
+	SelPoint start, end;
+	if (!OrderedSelection(start, end))
+		return ret;
+
+	int iStart = RowIndexOf(start.msg), iEnd = RowIndexOf(end.msg);
+	for (int i = iStart; i <= iEnd; i++) {
+		const ChatMessage *pMsg = m_rows[i].pMsg;
+		if (pMsg == nullptr)
+			continue;
+
+		UINT32 s, e;
+		if (!GetSelRange(pMsg, s, e))
+			continue;
+		if (!ret.IsEmpty())
+			ret += L"\n";
+		ret += pMsg->wszText.Mid(s, e - s);
+	}
+	ret.Replace(L"\n", L"\r\n");
+	return ret;
+}
+
+bool MessageView::CopySelection()
+{
+	CMStringW wszText = GetSelectedText();
+	if (wszText.IsEmpty())
+		return false;
+	CopyTextToClipboard(m_hwnd, wszText);
+	return true;
+}
+
+void MessageView::ClearSelection()
+{
+	if (m_selAnchor.msg || m_selFocus.msg) {
+		m_selAnchor = m_selFocus = SelPoint();
+		Invalidate();
+	}
+}
+
+void MessageView::SelectAll()
+{
+	ChatMessage *pFirst = nullptr, *pLast = nullptr;
+	for (auto &row : m_rows)
+		if (row.pMsg && row.pMsg->layout) {
+			if (!pFirst)
+				pFirst = row.pMsg;
+			pLast = row.pMsg;
+		}
+	if (pFirst) {
+		m_selAnchor = { pFirst, 0 };
+		m_selFocus = { pLast, (UINT32)pLast->wszText.GetLength() };
+		Invalidate();
+	}
+}
+
+// messages may have been replaced or deleted: drop a selection that points to them
+void MessageView::ValidateSelection()
+{
+	auto valid = [&](ChatMessage *p) { return p == nullptr || (m_pSession && m_pSession->Contains(p)); };
+	if (!valid(m_selAnchor.msg) || !valid(m_selFocus.msg))
+		m_selAnchor = m_selFocus = SelPoint();
+	if (!valid(m_pFlash))
+		m_pFlash = nullptr;
+
+	auto clampPos = [](SelPoint &p) { if (p.msg) p.pos = std::min<UINT32>(p.pos, (UINT32)p.msg->wszText.GetLength()); };
+	clampPos(m_selAnchor);
+	clampPos(m_selFocus);
 }
 
 void MessageView::EnsureLayout(float width)
@@ -308,6 +656,7 @@ void MessageView::EnsureLayout(float width)
 void MessageView::Rebuild(bool bKeepBottom)
 {
 	m_bLayoutDirty = true;
+	ValidateSelection();
 	if (!m_hwnd)
 		return;
 
@@ -328,6 +677,9 @@ void MessageView::SetSession(ChatSession *pSession)
 	m_iNewBelow = 0;
 	m_bLayoutDirty = true;
 	m_wszHoverUrl.Empty();
+	m_selAnchor = m_selFocus = SelPoint();
+	m_bSelecting = false;
+	m_pFlash = nullptr;
 	if (!m_hwnd)
 		return;
 
@@ -470,13 +822,13 @@ bool MessageView::LinkFromPoint(float x, float yView, CMStringW &wszUrl) const
 	const Row *row = RowFromPoint(x, yView);
 	if (row == nullptr || row->pMsg->links.empty() || !row->pMsg->layout)
 		return false;
-	if (row->pMsg->file)
-		return false;   // TODO: links in file captions (caption sits below the media box)
+	D2D1_POINT_2F org;
+	if (!TextOrigin(*row, ClientSizeDip().width, org))
+		return false;
 
-	auto rc = BubbleRect(*row, ClientSizeDip().width);
 	BOOL bTrailing = FALSE, bInside = FALSE;
 	DWRITE_HIT_TEST_METRICS htm = {};
-	float lx = x - rc.left - BUBBLE_PAD_X, ly = yView + m_scroll - rc.top - BUBBLE_PAD_TOP - row->pMsg->senderH;
+	float lx = x - org.x, ly = yView + m_scroll - org.y;
 	if (FAILED(row->pMsg->layout->HitTestPoint(lx, ly, &bTrailing, &bInside, &htm)) || !bInside)
 		return false;
 
@@ -555,6 +907,7 @@ void MessageView::DrawBubble(const Row &row, float width)
 
 	if (msg.bSystem) {
 		FillRoundRect(rc, 7.5f, th.bubbleSystem, 0.95f);
+		DrawSelection(msg, D2D1::Point2F(rc.left + BUBBLE_PAD_X, rc.top + 6));
 		DrawLayout(rc.left + BUBBLE_PAD_X, rc.top + 6, msg.layout.get(), th.textSecondary);
 		return;
 	}
@@ -590,6 +943,10 @@ void MessageView::DrawBubble(const Row &row, float width)
 		}
 	}
 
+	// highlight after jumping to a quoted message
+	if (&msg == m_pFlash)
+		FillRoundRect(rc, BUBBLE_RADIUS, th.accent, 0.22f);
+
 	if (msg.file) {
 		DrawFileContent(row, rc);
 		DrawMeta(msg, rc, msg.bMetaInline);
@@ -599,7 +956,14 @@ void MessageView::DrawBubble(const Row &row, float width)
 	// Text
 	if (msg.senderLayout)
 		DrawLayout(rc.left + BUBBLE_PAD_X, rc.top + BUBBLE_PAD_TOP, msg.senderLayout.get(), th.accent);
-	DrawLayout(rc.left + BUBBLE_PAD_X, rc.top + BUBBLE_PAD_TOP + msg.senderH, msg.layout.get(), th.text);
+	if (msg.quoteH > 0)
+		DrawQuote(msg, QuoteRect(row, width));
+
+	D2D1_POINT_2F org;
+	if (TextOrigin(row, width, org)) {
+		DrawSelection(msg, org);
+		DrawLayout(org.x, org.y, msg.layout.get(), th.text);
+	}
 	DrawMeta(msg, rc, false);
 }
 
@@ -779,7 +1143,7 @@ void MessageView::ShowContextMenu(int x, int y)
 
 	if (bLink)
 		AppendMenuW(hMenu, MF_STRING, CMD_COPYLINK, TranslateT("Copy link"));
-	AppendMenuW(hMenu, MF_STRING, CMD_COPY, TranslateT("Copy"));
+	AppendMenuW(hMenu, MF_STRING, CMD_COPY, HasSelection() ? TranslateT("Copy selection") : TranslateT("Copy"));
 	AppendMenuW(hMenu, MF_STRING, CMD_QUOTE, TranslateT("Quote"));
 	if (pMsg->state == MsgState::Failed) {
 		AppendMenuW(hMenu, MF_SEPARATOR, 0, nullptr);
@@ -799,8 +1163,11 @@ void MessageView::ShowContextMenu(int x, int y)
 
 	switch (cmd) {
 	case CMD_COPY:
-		wszText.Replace(L"\n", L"\r\n");
-		CopyTextToClipboard(m_hwnd, wszText);
+		ValidateSelection();
+		if (!CopySelection()) {
+			wszText.Replace(L"\n", L"\r\n");
+			CopyTextToClipboard(m_hwnd, wszText);
+		}
 		break;
 
 	case CMD_COPYLINK:
@@ -894,6 +1261,25 @@ LRESULT MessageView::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 				KillTimer(m_hwnd, TIMER_AUDIO);
 			Invalidate();
 		}
+		else if (wParam == TIMER_SELSCROLL) {
+			// dragging a selection above or below the view scrolls the log
+			if (!m_bSelecting || m_selAutoScroll == 0)
+				KillTimer(m_hwnd, TIMER_SELSCROLL);
+			else {
+				SetScroll(m_scrollTarget + m_selAutoScroll, false);
+				POINT pt;
+				GetCursorPos(&pt);
+				ScreenToClient(m_hwnd, &pt);
+				SelPoint p;
+				if (HitTextPos(ToDip(pt.x), ToDip(pt.y) + m_scroll, true, p))
+					m_selFocus = p;
+			}
+		}
+		else if (wParam == TIMER_FLASH) {
+			KillTimer(m_hwnd, TIMER_FLASH);
+			m_pFlash = nullptr;
+			Invalidate();
+		}
 		return 0;
 
 	case WM_MOUSEWHEEL:
@@ -906,7 +1292,22 @@ LRESULT MessageView::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 		return 0;
 
 	case WM_KEYDOWN:
+		if (GetKeyState(VK_CONTROL) < 0) {
+			if (wParam == 'C' || wParam == VK_INSERT) {
+				CopySelection();
+				return 0;
+			}
+			if (wParam == 'A') {
+				SelectAll();
+				return 0;
+			}
+		}
 		switch (wParam) {
+		case VK_ESCAPE:
+			ClearSelection();
+			if (auto *pWnd = CMainWindow::Get())
+				SetFocus(pWnd->GetHwnd());
+			return 0;
 		case VK_PRIOR: ScrollPage(-1); return 0;
 		case VK_NEXT:  ScrollPage(1); return 0;
 		case VK_HOME:  SetScroll(0, true); return 0;
@@ -915,9 +1316,21 @@ LRESULT MessageView::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 		break;
 
 	case WM_SETCURSOR:
-		if (LOWORD(lParam) == HTCLIENT && !m_wszHoverUrl.IsEmpty()) {
-			SetCursor(LoadCursor(nullptr, IDC_HAND));
-			return TRUE;
+		if (LOWORD(lParam) == HTCLIENT) {
+			if (!m_wszHoverUrl.IsEmpty() && !m_bSelecting) {
+				SetCursor(LoadCursor(nullptr, IDC_HAND));
+				return TRUE;
+			}
+
+			// text cursor over selectable text
+			POINT pt;
+			GetCursorPos(&pt);
+			ScreenToClient(m_hwnd, &pt);
+			SelPoint p;
+			if (m_bSelecting || (!m_bThumbHover && !m_bJumpHover && HitTextPos(ToDip(pt.x), ToDip(pt.y) + m_scroll, false, p))) {
+				SetCursor(LoadCursor(nullptr, IDC_IBEAM));
+				return TRUE;
+			}
 		}
 		break;
 
@@ -931,6 +1344,25 @@ LRESULT MessageView::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 				float track = size.height - (rcThumb.bottom - rcThumb.top);
 				if (track > 0)
 					SetScroll(m_dragStartScroll + (y - m_dragStartY) * MaxScroll() / track, false);
+				return 0;
+			}
+
+			if (m_bSelecting) {
+				int dx = GET_X_LPARAM(lParam) - m_ptDown.x, dy = GET_Y_LPARAM(lParam) - m_ptDown.y;
+				if (!m_bSelMoved && (abs(dx) > GetSystemMetrics(SM_CXDRAG) || abs(dy) > GetSystemMetrics(SM_CYDRAG)))
+					m_bSelMoved = true;
+
+				if (m_bSelMoved) {
+					SelPoint p;
+					if (HitTextPos(x, y + m_scroll, true, p))
+						m_selFocus = p;
+
+					// auto scroll while the mouse is above or below the view
+					m_selAutoScroll = (y < 0) ? std::max(-40.0f, y) : (y > size.height ? std::min(40.0f, y - size.height) : 0.0f);
+					if (m_selAutoScroll != 0)
+						SetTimer(m_hwnd, TIMER_SELSCROLL, 30, nullptr);
+					Invalidate();
+				}
 				return 0;
 			}
 
@@ -980,7 +1412,34 @@ LRESULT MessageView::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 				return 0;
 			}
 
-			(void)x;
+			// start a text selection (a click without moving keeps working as a click)
+			SelPoint p;
+			bool bShift = GetKeyState(VK_SHIFT) < 0;
+			if (bShift && m_selAnchor.msg && HitTextPos(x, y + m_scroll, true, p)) {
+				m_selFocus = p;
+				Invalidate();
+				return 0;
+			}
+
+			m_ptDown = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+			m_bSelMoved = false;
+			if (HitTextPos(x, y + m_scroll, false, p) || HitTextPos(x, y + m_scroll, true, p)) {
+				ClearSelection();
+				m_selAnchor = m_selFocus = p;
+				m_bSelecting = true;
+				SetCapture(m_hwnd);
+			}
+			else ClearSelection();
+		}
+		return 0;
+
+	case WM_LBUTTONDBLCLK:
+		{
+			SelPoint p;
+			if (HitTextPos(ToDip(GET_X_LPARAM(lParam)), ToDip(GET_Y_LPARAM(lParam)) + m_scroll, false, p)) {
+				SetFocus(m_hwnd);
+				SelectWord(p);
+			}
 		}
 		return 0;
 
@@ -991,13 +1450,36 @@ LRESULT MessageView::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 			Invalidate();
 			return 0;
 		}
+
+		if (m_bSelecting) {
+			m_bSelecting = false;
+			m_selAutoScroll = 0;
+			ReleaseCapture();
+			if (m_bSelMoved && HasSelection())
+				return 0;   // keep the focus here, so that Ctrl+C copies the selection
+			ClearSelection();
+		}
+
+		if (HasSelection())
+			return 0;
+
 		if (!m_wszHoverUrl.IsEmpty())
 			Utils_OpenUrlW(m_wszHoverUrl);
 		else {
 			float x = ToDip(GET_X_LPARAM(lParam)), y = ToDip(GET_Y_LPARAM(lParam));
-			if (const Row *row = RowFromPoint(x, y))
+			if (const Row *row = RowFromPoint(x, y)) {
 				if (row->pMsg->file && OnFileClick(*row, x, y + m_scroll))
 					return 0;
+
+				// click on a quote: show the original message
+				if (row->pMsg->quoteH > 0 && row->pMsg->hQuoted) {
+					auto q = QuoteRect(*row, m_layoutWidth);
+					if (x >= q.left && x < q.right && y + m_scroll >= q.top && y + m_scroll < q.bottom) {
+						JumpToMessage(row->pMsg->hQuoted);
+						return 0;
+					}
+				}
+			}
 		}
 
 		// give the focus back to the input box so the user can keep typing
@@ -1007,6 +1489,8 @@ LRESULT MessageView::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 
 	case WM_CAPTURECHANGED:
 		m_bThumbDrag = false;
+		m_bSelecting = false;
+		m_selAutoScroll = 0;
 		break;
 
 	case WM_RBUTTONUP:
@@ -1412,8 +1896,10 @@ void MessageView::DrawFileContent(const Row &row, const D2D1_RECT_F &rc)
 
 	if (msg.reasonLayout)
 		DrawLayout(g.reason.left, g.reason.top, msg.reasonLayout.get(), th.error);
-	if (msg.layout && msg.textH > 0)
+	if (msg.layout && msg.textH > 0) {
+		DrawSelection(msg, D2D1::Point2F(g.caption.left, g.caption.top));
 		DrawLayout(g.caption.left, g.caption.top, msg.layout.get(), th.text);
+	}
 }
 
 bool MessageView::OnFileClick(const Row &row, float x, float yContent)

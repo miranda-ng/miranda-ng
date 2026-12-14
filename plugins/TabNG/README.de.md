@@ -55,7 +55,9 @@ Titelleiste ab Windows 10, abgerundete Fensterecken ab Windows 11.
 | Chatliste links | Avatar (Bild oder Initialen auf Farbkreis), Name, Zeit, Vorschau der letzten Nachricht, „schreibt …“, Zähler ungelesener Nachrichten, × zum Schließen beim Überfahren, Mittelklick schließt, Rechtsklick = Kontaktmenü + „Chat schließen“, Suchfeld filtert nach Namen |
 | Kopfzeile | Avatar, Name, Status bzw. „schreibt …“; Knöpfe „Verlauf“ (öffnet das Verlaufsmodul) und „⋮“ (Kontaktmenü); Klick auf den Namen öffnet die Kontaktinformationen |
 | Verlauf | Sprechblasen mit Zipfel, Gruppierung, Datumstrenner (Heute/Gestern/Wochentag/Datum), Zeitstempel in der Blase, Haken für ausstehend 🕓 / gesendet ✓ / zugestellt ✓✓ / gelesen ✓✓ (blau) / Fehler, anklickbare Links, farbige Emoji, Hintergrundmuster, Overlay-Scrollbalken, weiches Scrollen, Knopf „nach unten“ mit Zähler neuer Nachrichten, ältere Nachrichten werden beim Hochscrollen nachgeladen, nur der sichtbare Bereich wird gezeichnet |
-| Kontextmenü | Kopieren, Link kopieren, Zitieren (über `Srmm_Quote`), Erneut senden bei Fehlern |
+| Textauswahl | Text mit der Maus in einer oder über mehrere Blasen markieren (auch Bildunterschriften), Doppelklick markiert ein Wort, Umschalt+Klick erweitert, Strg+C kopiert, Strg+A markiert alle geladenen Nachrichten; Ziehen über/unter den Verlauf scrollt |
+| Zitate / Antworten | Antworten zeigen die zitierte Nachricht über dem Text (Absender + bis zu drei Zeilen). Erkannt werden Threemas Zeile `> quote #<id>` und `DBEVENTINFO::szReplyId`; die ID wird mit `db_event_getById` gesucht (wie gespeichert, in Großbuchstaben oder als Dezimalzahl in beiden Bytereihenfolgen). Ein Klick auf das Zitat springt zur ursprünglichen Nachricht (älterer Verlauf wird bei Bedarf nachgeladen) |
+| Kontextmenü | Kopieren (die Markierung, falls vorhanden), Link kopieren, Zitieren (über `Srmm_Quote`), Erneut senden bei Fehlern |
 | Eingabe | Abgerundetes Feld, wächst bis 6 Zeilen, Platzhaltertext, Smiley-Knopf, Sende-Knopf, Entwurf je Chat (auch über Neustarts in der DB), Tipp-Benachrichtigung an das Protokoll |
 | Smileys | Text-Smileys wie `:)`, `:-D`, `;)`, `<3` werden beim Tippen durch Emoji ersetzt; der Smiley-Knopf öffnet eine Emoji-Auswahl (siehe unten) |
 | Senden | Wie TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s Zeitüberschreitung |
@@ -73,7 +75,9 @@ Titelleiste ab Windows 10, abgerundete Fensterecken ab Windows 11.
 | Strg+Tab / Strg+Umschalt+Tab | nächster / vorheriger Chat |
 | Strg+W | Chat schließen |
 | Bild↑ / Bild↓ | Verlauf blättern (auch während der Eingabe) |
-| Strg+A | alles markieren |
+| Strg+A | alles markieren (Eingabe) bzw. alle geladenen Nachrichten, wenn der Verlauf den Fokus hat |
+| Strg+C | markierten Text des Verlaufs kopieren (auch aus der Eingabe heraus, wenn dort nichts markiert ist) |
+| Esc (Verlauf) | Markierung aufheben, zurück zur Eingabe |
 
 ## Was aus TabSRMM übernommen wurde
 
@@ -121,7 +125,9 @@ RichEdit-Steuerelemente für Verlauf und Eingabe voraussetzt.
   Cursorposition ein; die Auswahl bleibt für weitere Emoji offen und schließt mit Esc,
   einem Klick daneben oder dem Knopf.
 * Emoji werden als normale Unicode-Zeichen gesendet, jedes Protokoll und jeder Client kann
-  sie also anzeigen. Der Verlauf zeigt sie farbig (Segoe UI Emoji). Die Emoji-Tabellen sind
+  sie also anzeigen. Der Verlauf zeigt sie farbig (Segoe UI Emoji). Im Eingabefeld werden
+  die Emoji farbig über das EDIT-Steuerelement gezeichnet (Direct2D-DC-Render-Target, ab
+  Windows 8.1). Die Emoji-Tabellen sind
   mit Escapes (`\U0001F642`) generiert, weil die Projekte ohne `/utf-8` übersetzt werden.
 
 ## Dateien, Bilder und Audio
@@ -209,10 +215,11 @@ Stapelüberläufe und Haltepunkte werden bewusst nicht abgefangen.
    die Nachricht erscheint, sobald das Protokoll sie speichert. Noch nicht umgesetzt:
    Teilnehmerliste, Thema-/Statusereignisse des Raums, Absendername über Dateinachrichten.
 2. **Eingabefeld**: Derzeit ein Standard-EDIT-Steuerelement (kein RichEdit) unter einer
-   Direct2D-Oberfläche; es zeigt Emoji nur schwarz-weiß. Ein vollständig selbstgezeichnetes Feld braucht TSF (Text Services
+   Direct2D-Oberfläche; farbige Emoji werden darübergezeichnet. Ein vollständig selbstgezeichnetes Feld braucht TSF (Text Services
    Framework) für IME, Undo, Barrierefreiheit – größerer Aufwand, als eigene Stufe planen.
-3. **Textauswahl im Verlauf**: Nur Kopieren ganzer Nachrichten per Kontextmenü; Markieren
-   mit der Maus über mehrere Blasen fehlt.
+3. **Textauswahl im Verlauf**: nur mit der Maus (keine Tastaturauswahl), Zitatboxen und
+   Absendernamen gehören nicht zur Auswahl. **Antworten** werden nur angezeigt; eine Antwort
+   im Threema-Format zu senden ist noch nicht umgesetzt.
 4. **Protokolle ohne ACK** (`SMODE_NOACK` in TabSRMM, Rückgabe 0 von `PSS_MESSAGE`):
    Verhalten klären, aktuell greift die Zeitüberschreitung.
 5. **SmileyAdd-Pakete** (eigene Smiley-Bilder), Emoji-Suche und Hautfarben, **Dateien senden** (Drag & Drop, Büroklammer),

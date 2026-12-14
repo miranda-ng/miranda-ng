@@ -74,6 +74,14 @@ struct ChatMessage
 	com_ptr<IDWriteTextLayout> layout;
 	com_ptr<IDWriteTextLayout> senderLayout;
 	float senderH = 0;              // height of the author line above the text
+
+	// quoted message ("> quote #id" of Threema or DBEVENTINFO::szReplyId)
+	CMStringA szQuoteId;            // server id of the quoted message, empty = no quote
+	MEVENT    hQuoted = 0;          // quoted event, 0 = not found in the database
+	CMStringW wszQuoteAuthor;
+	CMStringW wszQuoteText;
+	com_ptr<IDWriteTextLayout> quoteAuthorLayout, quoteTextLayout;
+	float quoteH = 0;               // height of the quote box incl. the gap below it
 	std::vector<LinkRange> links;
 	float layoutMaxWidth = -1;      // width the layout was created for
 	float bubbleW = 0, bubbleH = 0; // bubble size in DIP
@@ -83,7 +91,7 @@ struct ChatMessage
 	float mediaW = 0, mediaH = 0;   // size of the image / card inside the bubble
 	com_ptr<IDWriteTextLayout> reasonLayout;  // warning text below a file card
 
-	void InvalidateLayout() { layout.reset(); senderLayout.reset(); reasonLayout.reset(); layoutMaxWidth = -1; }
+	void InvalidateLayout() { layout.reset(); senderLayout.reset(); reasonLayout.reset(); quoteAuthorLayout.reset(); quoteTextLayout.reset(); layoutMaxWidth = -1; }
 	void FindLinks();
 };
 
@@ -93,6 +101,7 @@ class ChatSession
 	bool   m_bHistoryComplete = false;
 
 	std::unique_ptr<ChatMessage> CreateFromEvent(MEVENT hEvent);
+	void ResolveQuote(ChatMessage &msg, const char *szModule);
 
 public:
 	explicit ChatSession(MCONTACT hContact);
@@ -123,6 +132,7 @@ public:
 	bool         UpdateEvent(MEVENT hEvent);
 	bool         RemoveEvent(MEVENT hEvent);
 	ChatMessage* FindEvent(MEVENT hEvent);
+	ChatMessage* FindOrLoadEvent(MEVENT hEvent, int iMaxLoad);   // loads older history if needed
 	ChatMessage* FindSendId(int iSendId);
 	bool         Contains(const ChatMessage *pMsg) const;
 	bool         ApplyMediaResult(MediaResult &res);   // true if a message was updated
