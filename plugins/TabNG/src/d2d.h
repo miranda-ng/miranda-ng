@@ -71,6 +71,9 @@ namespace D2D
 		DWRITE_FONT_WEIGHT weight = DWRITE_FONT_WEIGHT_NORMAL,
 		DWRITE_FONT_STYLE style = DWRITE_FONT_STYLE_NORMAL);
 
+	// text format with an explicit font family (e.g. "Segoe UI Emoji")
+	com_ptr<IDWriteTextFormat> CreateFormatFamily(const wchar_t *pwszFamily, float sizeDip);
+
 	// helper: text layout with ellipsis (single-line texts in lists)
 	com_ptr<IDWriteTextLayout> CreateSingleLine(const wchar_t *text, IDWriteTextFormat *fmt, float maxWidth);
 

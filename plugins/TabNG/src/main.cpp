@@ -42,7 +42,8 @@ CMPlugin::CMPlugin() :
 	bShowSeconds(MODULENAME, "ShowSeconds", false),
 	iHistoryCount(MODULENAME, "HistoryCount", 50),
 	iFontSize(MODULENAME, "FontSize", 11),
-	iSidebarWidth(MODULENAME, "SidebarWidth", 340)
+	iSidebarWidth(MODULENAME, "SidebarWidth", 340),
+	bEmojiReplace(MODULENAME, "EmojiReplace", true)
 {}
 
 // TabNG replaces the message window -> mutually exclusive with StdMsg/TabSRMM/Scriver

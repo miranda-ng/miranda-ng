@@ -212,6 +212,7 @@ class Composer : public D2DWindow
 	int    m_iLines = 1;
 	bool   m_bSendHover = false;
 	bool   m_bSwallowPasteChar = false;   // Ctrl+V was already handled in WM_KEYDOWN
+	bool   m_bEmojiHover = false;
 
 	com_ptr<IDWriteTextFormat> m_fmtHint;
 
@@ -219,6 +220,9 @@ class Composer : public D2DWindow
 	static LRESULT EditSubclassImpl(void *ctx, HWND, UINT, WPARAM, LPARAM);
 
 	D2D1_RECT_F SendButtonRect(const D2D1_SIZE_F &size) const;
+	D2D1_RECT_F EmojiButtonRect(const D2D1_SIZE_F &size) const;
+	void DrawSmileyIcon(float cx, float cy, uint32_t color);
+	void OpenEmojiPicker();
 	D2D1_RECT_F InputRect(const D2D1_SIZE_F &size) const;
 	void PositionEdit();
 	void UpdateHeight();
@@ -239,7 +243,7 @@ public:
 
 	CMStringW GetText() const;
 	void SetText(const wchar_t *pwszText);
-	void InsertText(const wchar_t *pwszText);
+	void InsertText(const wchar_t *pwszText, bool bFocus = true);
 	void Focus();
 	void DoSend();
 

@@ -23,6 +23,8 @@ Verhalten
 Eingabetaste sendet (Umschalt+Eingabe für neue Zeile)
 [Open window automatically on incoming messages]
 Fenster bei eingehenden Nachrichten automatisch öffnen
+[Replace text smileys like :) with emoji while typing]
+Text-Smileys wie :) beim Tippen durch Emoji ersetzen
 [Messages loaded when a chat is opened:]
 Beim Öffnen geladene Nachrichten:
 ;file \plugins\TabNG\src\chat.cpp
@@ -46,6 +48,12 @@ schreibt …
 [Close chat]
 Chat schließen
 ;file \plugins\TabNG\src\composer.cpp
+[The protocol of this contact cannot send files.]
+Das Protokoll dieses Kontakts kann keine Dateien senden.
+[The image cannot be sent while the contact or your account is offline.]
+Das Bild kann nicht gesendet werden, solange der Kontakt oder dein Konto offline ist.
+[The image from the clipboard could not be saved.]
+Das Bild aus der Zwischenablage konnte nicht gespeichert werden.
 [TabNG: the input field could not be created (error %u).]
 TabNG: Das Eingabefeld konnte nicht erstellt werden (Fehler %u).
 [Type a message]
@@ -61,6 +69,26 @@ TabNG: Die Fensterklasse konnte nicht registriert werden (Fehler %u). Das Nachri
 TabNG: Das Fenster „%S“ konnte nicht erstellt werden (Fehler %u).
 [This area could not be displayed because of an internal error. Click here to try again.]
 Dieser Bereich konnte wegen eines internen Fehlers nicht angezeigt werden. Hier klicken, um es erneut zu versuchen.
+;file \plugins\TabNG\src\emoji.cpp
+[Recently used]
+Zuletzt verwendet
+[No recently used emoji yet]
+Noch keine Emoji verwendet
+;file \plugins\TabNG\src\emoji_data.h
+[Smileys]
+Smileys
+[People]
+Personen
+[Nature]
+Natur
+[Food]
+Essen & Trinken
+[Activities]
+Aktivitäten
+[Objects]
+Gegenstände
+[Symbols]
+Symbole
 ;file \plugins\TabNG\src\errors.cpp
 [TabNG error]
 TabNG-Fehler
@@ -122,8 +150,6 @@ Der Ordner konnte nicht geöffnet werden (HRESULT 0x%08X).
 ;file \plugins\TabNG\src\main.cpp
 [&Message]
 &Nachricht
-[TabNG cannot display group chats yet.]
-TabNG kann Gruppenchats noch nicht anzeigen.
 [TabNG cannot open the message window because Direct2D/DirectWrite is not available on this system.]
 TabNG kann das Nachrichtenfenster nicht öffnen, weil Direct2D/DirectWrite auf diesem System nicht verfügbar ist.
 [TabNG: the main window class could not be registered (error %u).]
@@ -221,6 +247,8 @@ Foto
 Audio
 [You:]
 Du:
+[The chat room is not available.]
+Der Chatraum ist nicht verfügbar.
 [The protocol of this contact cannot send messages.]
 Das Protokoll dieses Kontakts kann keine Nachrichten senden.
 [The message could not be converted to UTF-8.]

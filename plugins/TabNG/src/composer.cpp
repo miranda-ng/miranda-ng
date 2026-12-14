@@ -20,6 +20,7 @@ static const float PAD_X = 16.0f;
 static const float PAD_Y = 10.0f;
 static const float SEND_D = 42.0f;
 static const float INPUT_PAD_X = 14.0f;
+static const float EMOJI_D = 40.0f;
 static const int   MAX_LINES = 6;
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -179,9 +180,17 @@ D2D1_RECT_F Composer::SendButtonRect(const D2D1_SIZE_F &size) const
 	return D2D1::RectF(right - SEND_D, bottom - SEND_D, right, bottom);
 }
 
+// smiley button left of the input field, aligned with the send button
+D2D1_RECT_F Composer::EmojiButtonRect(const D2D1_SIZE_F &size) const
+{
+	auto rcSend = SendButtonRect(size);
+	float cy = (rcSend.top + rcSend.bottom) / 2;
+	return D2D1::RectF(PAD_X - 4, cy - EMOJI_D / 2, PAD_X - 4 + EMOJI_D, cy + EMOJI_D / 2);
+}
+
 D2D1_RECT_F Composer::InputRect(const D2D1_SIZE_F &size) const
 {
-	return D2D1::RectF(PAD_X, PAD_Y, SendButtonRect(size).left - 10, size.height - PAD_Y);
+	return D2D1::RectF(EmojiButtonRect(size).right + 6, PAD_Y, SendButtonRect(size).left - 10, size.height - PAD_Y);
 }
 
 void Composer::PositionEdit()
@@ -229,14 +238,46 @@ void Composer::SetText(const wchar_t *pwszText)
 	Invalidate();
 }
 
-void Composer::InsertText(const wchar_t *pwszText)
+void Composer::InsertText(const wchar_t *pwszText, bool bFocus)
 {
 	CMStringW wszText(pwszText);
 	wszText.Replace(L"\r\n", L"\n");
 	wszText.Replace(L"\n", L"\r\n");
 	SendMessageW(m_hwndEdit, EM_REPLACESEL, TRUE, (LPARAM)wszText.c_str());
 	UpdateHeight();
-	Focus();
+	if (bFocus)
+		Focus();
+}
+
+void Composer::OpenEmojiPicker()
+{
+	auto rc = EmojiButtonRect(ClientSizeDip());
+	POINT pt = { ToPx(rc.left), ToPx(rc.top) };
+	ClientToScreen(m_hwnd, &pt);
+
+	HWND hwndOwner = GetAncestor(m_hwnd, GA_ROOT);
+	EmojiPicker::Toggle(this, hwndOwner, pt);
+}
+
+void Composer::DrawSmileyIcon(float cx, float cy, uint32_t color)
+{
+	auto *br = Brush(color);
+	m_rt->DrawEllipse(D2D1::Ellipse(D2D1::Point2F(cx, cy), 10, 10), br, 1.7f);
+	m_rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx - 3.6f, cy - 2.8f), 1.5f, 1.7f), br);
+	m_rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(cx + 3.6f, cy - 2.8f), 1.5f, 1.7f), br);
+
+	com_ptr<ID2D1PathGeometry> geo;
+	if (SUCCEEDED(D2D::Factory()->CreatePathGeometry(geo.put()))) {
+		com_ptr<ID2D1GeometrySink> sink;
+		if (SUCCEEDED(geo->Open(sink.put()))) {
+			sink->BeginFigure(D2D1::Point2F(cx - 5, cy + 2.5f), D2D1_FIGURE_BEGIN_HOLLOW);
+			sink->AddArc(D2D1::ArcSegment(D2D1::Point2F(cx + 5, cy + 2.5f), D2D1::SizeF(5.5f, 5.0f), 0,
+				D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE, D2D1_ARC_SIZE_SMALL));
+			sink->EndFigure(D2D1_FIGURE_END_OPEN);
+			sink->Close();
+			m_rt->DrawGeometry(geo.get(), br, 1.7f, D2D::RoundStroke());
+		}
+	}
 }
 
 void Composer::Focus()
@@ -251,6 +292,10 @@ void Composer::DoSend()
 	wszText.Trim();
 	if (wszText.IsEmpty())
 		return;
+
+	// a smiley as the very last word has not been followed by a space yet
+	if (g_plugin.bEmojiReplace)
+		wszText = Emoji_ReplaceTrailing(wszText);
 
 	if (auto *pWnd = CMainWindow::Get()) {
 		SetText(L"");
@@ -267,6 +312,13 @@ void Composer::OnRender(ID2D1RenderTarget *rt, const D2D1_SIZE_F &size)
 	rt->Clear(D2D::Color(th.composerBg));
 
 	FillRoundRect(InputRect(size), 8, th.inputBg);
+
+	// smiley button
+	auto rcEmoji = EmojiButtonRect(size);
+	float ex = (rcEmoji.left + rcEmoji.right) / 2, ey = (rcEmoji.top + rcEmoji.bottom) / 2;
+	if (m_bEmojiHover)
+		FillCircle(ex, ey, EMOJI_D / 2, th.textSecondary, 0.15f);
+	DrawSmileyIcon(ex, ey, th.textSecondary);
 
 	// send button: circle with paper plane
 	auto rc = SendButtonRect(size);
@@ -320,24 +372,29 @@ LRESULT Composer::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 
 	case WM_MOUSEMOVE:
 		{
-			auto rc = SendButtonRect(ClientSizeDip());
+			auto size = ClientSizeDip();
+			auto rc = SendButtonRect(size), rcEmoji = EmojiButtonRect(size);
 			float x = ToDip(GET_X_LPARAM(lParam)), y = ToDip(GET_Y_LPARAM(lParam));
 			bool bHover = x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom;
-			if (bHover != m_bSendHover) {
+			bool bEmoji = x >= rcEmoji.left && x < rcEmoji.right && y >= rcEmoji.top && y < rcEmoji.bottom;
+			if (bHover != m_bSendHover || bEmoji != m_bEmojiHover) {
 				m_bSendHover = bHover;
+				m_bEmojiHover = bEmoji;
 				Invalidate();
 			}
 		}
 		break;
 
 	case WM_MOUSELEAVE:
-		m_bSendHover = false;
+		m_bSendHover = m_bEmojiHover = false;
 		Invalidate();
 		break;
 
 	case WM_LBUTTONUP:
 		if (m_bSendHover)
 			DoSend();
+		else if (m_bEmojiHover)
+			OpenEmojiPicker();
 		else
 			Focus();
 		return 0;
@@ -398,6 +455,10 @@ LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam
 			pThis->m_bSwallowPasteChar = false;
 			return 0;
 		}
+
+		// text smileys are replaced when the word ends: before a space, line break or punctuation
+		if (g_plugin.bEmojiReplace && wcschr(L" \t\r.,!?", (wchar_t)wParam) && wParam != 0)
+			Emoji_ReplaceBeforeCaret(hwnd);
 
 		// swallow characters already handled in WM_KEYDOWN
 		if (wParam == '\r' || wParam == '\n') {

@@ -573,6 +573,7 @@ LRESULT CMainWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 	case WM_DESTROY:
 		KillTimer(m_hwnd, TIMER_HOUSEKEEPING);
 		ImageViewer::Close();
+		EmojiPicker::Close();
 		AudioPlayer::Get().Stop();
 		if (m_pActive) {
 			m_pActive->wszDraft = m_composer.GetText();
