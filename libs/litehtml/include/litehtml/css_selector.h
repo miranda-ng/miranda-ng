@@ -134,6 +134,7 @@ namespace litehtml
 
     class css_selector;
     class html_tag;
+    class css_layer;
 
     // <subclass-selector> | <pseudo-element-selector>
     // = <id-selector> | <class-selector> | <attribute-selector> | <pseudo-class-selector> | <pseudo-element-selector>
@@ -151,13 +152,13 @@ namespace litehtml
 
         std::vector<std::shared_ptr<css_selector>> selector_list; // :not(selector_list)
                                                                   //
-        int a = 0;
-        int b = 0; // :nth-child(an+b of selector_list)
+        int                                        a = 0;
+        int                                        b = 0; // :nth-child(an+b of selector_list)
 
-        css_attribute_selector(attr_select_type type = select_class, const std::string& name = "") :
-            type(type),
+        css_attribute_selector(attr_select_type _type = select_class, const std::string& _name = "") :
+            type(_type),
             prefix(empty_id),
-            name(_id(name))
+            name(_id(_name))
         {
         }
 
@@ -204,6 +205,9 @@ namespace litehtml
         css_combinator             m_combinator = combinator_descendant;
         media_query_list_list::ptr m_media_query;
         style::ptr                 m_style;
+        // Cascade layer the rule belongs to; nullptr for rules that were not parsed from a stylesheet with
+        // layers (such rules are treated as unlayered).
+        css_layer* m_layer = nullptr;
 
         bool parse(const std::string& text, document_mode mode);
         void calc_specificity();
@@ -274,6 +278,14 @@ namespace litehtml
         forgiving_mode         = 1,
         forbid_pseudo_elements = 1u << 1u,
     };
+
+    // True when the compound selector contains the ::selection pseudo-element.
+    bool has_selection_pseudo_element(const css_element_selector& selector);
+    // True for selectors such as `::selection` or `*::selection` that match every element.
+    bool is_universal_selection_selector(const css_selector& selector);
+    // Returns a copy of the selector with the ::selection pseudo-element removed, so the rest of
+    // the selector can be matched against an element.
+    css_selector selector_without_selection_pseudo_element(const css_selector& selector);
 
     css_selector::vector parse_selector_list(const css_token_vector& tokens, int options, document_mode mode);
 } // namespace litehtml

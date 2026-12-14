@@ -9,10 +9,6 @@
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
       <Extensions>h;hpp;hxx;hm;inl;inc;xsd</Extensions>
     </Filter>
-    <Filter Include="Resource Files">
-      <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav</Extensions>
-    </Filter>
     <Filter Include="Header Files\gumbo">
       <UniqueIdentifier>{2ace1e9c-9b5f-42dc-8884-c15171319581}</UniqueIdentifier>
     </Filter>
@@ -120,39 +116,6 @@
     <ClCompile Include="src\web_color.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\gumbo\attribute.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\char_ref.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\error.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\parser.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\string_buffer.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\string_piece.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\tag.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\tokenizer.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\utf8.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\util.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gumbo\vector.c">
-      <Filter>Source Files\gumbo</Filter>
-    </ClCompile>
     <ClCompile Include="src\num_cvt.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -195,9 +158,6 @@
     <ClCompile Include="src\string_id.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\tstring_view.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\codepoint.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -232,6 +192,96 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\html_microsyntaxes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\attribute.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\char_ref.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\char_ref_gperf.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\error.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\parser.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\string_buffer.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\string_piece.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\tag.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\tokenizer.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\utf8.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\util.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\vector.c">
+      <Filter>Source Files\gumbo</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_select.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_button.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_option.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_optgroup.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_form.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_svg.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_input.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_label.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\mask.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\el_textarea.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\control_text_layout.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\css_grid.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render_grid.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render_multicol.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\render_text.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\svg_paint.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\grid_placement.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\grid_sizing.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -437,6 +487,65 @@
     <ClInclude Include="src\internal.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\gumbo\src\attribute.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\char_ref.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\error.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\gumbo.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\insertion_mode.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\parser.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\string_buffer.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\string_piece.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\tag_enum.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\tag_gperf.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\tag_sizes.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\tag_strings.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\token_type.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\tokenizer.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\tokenizer_states.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\utf8.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\util.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gumbo\src\vector.h">
+      <Filter>Source Files\gumbo</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="src\gumbo\src\tag.in">
+      <Filter>Source Files\gumbo</Filter>
+    </None>
   </ItemGroup>
   <Import Project="$(ProjectDir)..\..\build\vc.common\common.filters" />
 </Project>

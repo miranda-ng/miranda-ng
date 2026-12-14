@@ -12,26 +12,36 @@ env:
 
 jobs:
   build:
-    # The CMake configure and build commands are platform agnostic and should work equally
-    # well on Windows or Mac.  You can convert this to a matrix build if you need
-    # cross-platform coverage.
-    # See: https://docs.github.com/en/free-pro-team@latest/actions/learn-github-actions/managing-complex-workflows#using-a-build-matrix
-    runs-on: ubuntu-24.04
+    name: Build on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04, macos-26]
+    runs-on: ${{ matrix.os }}
 
     steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
 
     - name: Packages
-      # Install required packages
+      if: runner.os == 'Linux'
       run: |
         sudo apt-get update
-        sudo apt-get install -yq --no-install-recommends --no-install-suggests libcairo2-dev libpango1.0-dev libgtk-3-dev clang-tidy
+        sudo apt-get install -yq --no-install-recommends --no-install-suggests libcairo2-dev libpango1.0-dev libcurl4-openssl-dev libgtk-3-dev clang-tidy
+    - name: Packages
+      if: runner.os == 'macOS'
+      run: |
+        brew install gtk+3 curl
+        # Homebrew curl is keg-only, so point pkg-config at its libcurl.pc for the webpage test.
+        echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
 
     - name: Configure CMake
       # Configure CMake in a 'build' subdirectory. `CMAKE_BUILD_TYPE` is only required if you are using a
       # single-configuration generator such as make.
       # See https://cmake.org/cmake/help/latest/variable/CMAKE_BUILD_TYPE.html?highlight=cmake_build_type
-      run: cmake -B ${{github.workspace}}/build -DLITEHTML_BUILD_TESTING=ON -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+      run: >
+        cmake -B ${{github.workspace}}/build
+        -DLITEHTML_BUILD_UNIT_TESTS=ON
+        -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
 
     - name: Build
       # Build your program with the given configuration
@@ -41,5 +51,29 @@ jobs:
       working-directory: ${{github.workspace}}/build
       # Execute tests defined by the CMake configuration.
       # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more details
+      run: ctest -C ${{env.BUILD_TYPE}} --rerun-failed --output-on-failure -j3
+
+    - name: Configure CMake (render test suite)
+      if: matrix.os == 'ubuntu-24.04'
+      # LITEHTML_BUILD_TESTING replaces the library build with the external litehtml-tests
+      # suite, so it needs its own build directory.
+      run: cmake -B ${{github.workspace}}/build-tests -DLITEHTML_BUILD_TESTING=ON -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
+    - name: Build render test suite
+      if: matrix.os == 'ubuntu-24.04'
+      run: cmake --build ${{github.workspace}}/build-tests --config ${{env.BUILD_TYPE}} -j3
+
+    - name: Test render test suite
+      if: matrix.os == 'ubuntu-24.04'
+      working-directory: ${{github.workspace}}/build-tests
       run: ctest -C ${{env.BUILD_TYPE}} --test-dir litehtml-tests-build --rerun-failed --output-on-failure -j3
+
+    - name: Upload failed test images
+      if: failure() && matrix.os == 'ubuntu-24.04'
+      uses: actions/upload-artifact@v4
+      with:
+        name: failed-tests-${{ matrix.os }}
+        path: ${{github.workspace}}/build-tests/**/*-FAILED.png
+        if-no-files-found: ignore
+        retention-days: 7
 

@@ -1,13 +1,14 @@
 #ifndef LITEHTML_STRING_ID_H
 #define LITEHTML_STRING_ID_H
 
+#include <cstdint>
 #include <string>
 
 namespace litehtml
 {
 
 #define STRING_ID(...)                                                                                                 \
-    enum string_id                                                                                                     \
+    enum string_id : int                                                                                               \
     {                                                                                                                  \
         __VA_ARGS__                                                                                                    \
     };                                                                                                                 \
@@ -32,13 +33,14 @@ namespace litehtml
         __tag_after_,
 
         // CSS pseudo-elements
-        _before_, _after_,
+        _before_, _after_, _placeholder_, _selection_,
 
         // CSS pseudo-classes
         _root_, _only_child_, _only_of_type_, _first_child_, _first_of_type_, _last_child_, _last_of_type_, _nth_child_,
-        _nth_of_type_, _nth_last_child_, _nth_last_of_type_, _is_, _not_, _lang_,
+        _nth_of_type_, _nth_last_child_, _nth_last_of_type_, _is_, _where_, _not_, _lang_,
 
-        _active_, _hover_,
+        _active_, _hover_, _checked_, _disabled_, _enabled_, _focus_, _focus_visible_, _focus_within_,
+        _placeholder_shown_,
 
         // CSS property names
         // Side properties must go in this order: top, right, bottom, left (clockwise starting from the top).
@@ -71,6 +73,11 @@ namespace litehtml
         _border_top_left_radius_y_, _border_top_right_radius_y_, _border_bottom_right_radius_y_,
         _border_bottom_left_radius_y_,
 
+        _outline_, _outline_width_, _outline_style_, _outline_color_, _outline_offset_,
+
+        _box_shadow_, _box_shadow_color_, _box_shadow_offset_, _box_shadow_blur_, _box_shadow_spread_,
+        _box_shadow_position_,
+
         _list_style_, _list_style_type_, _list_style_position_, _list_style_image_, _list_style_image_baseurl_,
 
         _margin_, _margin_top_, _margin_right_, _margin_bottom_, _margin_left_,
@@ -84,13 +91,13 @@ namespace litehtml
 
         _white_space_, _text_align_, _vertical_align_, _color_, _width_, _height_, _min_width_, _min_height_,
         _max_width_, _max_height_, _position_, _overflow_, _display_, _visibility_, _appearance_, _box_sizing_,
-        _z_index_, _float_, _clear_, _text_indent_, _top_, _right_, _bottom_, _left_, _cursor_, _content_,
-        _border_collapse_, _text_transform_,
+        _z_index_, _opacity_, _float_, _clear_, _text_indent_, _top_, _right_, _bottom_, _left_, _cursor_, _content_,
+        _quotes_, _border_collapse_, _table_layout_, _empty_cells_, _text_transform_,
 
         _flex_, _flex_flow_, _flex_direction_, _flex_wrap_, _justify_content_, _align_items_, _align_content_,
         _align_self_, _flex_grow_, _flex_shrink_, _flex_basis_,
 
-        _caption_side_, _order_,
+        _caption_side_, _container_type_, _order_, _mix_blend_mode_,
 
         _counter_reset_, _counter_increment_,
 
@@ -102,9 +109,53 @@ namespace litehtml
         _repeating_radial_gradient_, _conic_gradient_, _repeating_conic_gradient_,
 
         // at-rules and their components
-        _charset_, _layer_, _import_, _media_, _and_, _or_, _boolean_, _plain_, _range_, _discrete_, _integer_,
-        _length_, _resolution_, _ratio_, _keyword_, _orientation_, _portrait_, _landscape_, _device_width_,
-        _device_height_, _aspect_ratio_, _device_aspect_ratio_, _color_index_, _monochrome_, )
+        _charset_, _layer_, _supports_, _import_, _media_, _and_, _or_, _boolean_, _plain_, _range_, _discrete_,
+        _integer_, _length_, _resolution_, _ratio_, _keyword_, _orientation_, _portrait_, _landscape_, _device_width_,
+        _device_height_, _aspect_ratio_, _device_aspect_ratio_, _color_index_, _monochrome_, _has_,
+
+        _grid_, _grid_template_, _grid_template_areas_, _grid_template_columns_, _grid_template_rows_,
+        _grid_auto_columns_, _grid_auto_rows_, _grid_area_, _grid_column_, _grid_row_, _grid_column_start_,
+        _grid_column_end_, _grid_row_start_, _grid_row_end_, _grid_auto_flow_, _gap_, _row_gap_, _column_gap_,
+        _grid_gap_, _grid_row_gap_, _grid_column_gap_, _justify_items_, _justify_self_,
+
+        // CSS masking properties are appended here to keep the existing string_id values stable.
+        _mask_, _mask_image_, _mask_image_baseurl_, _mask_repeat_, _mask_origin_, _mask_clip_, _mask_size_,
+        _mask_position_, _mask_position_x_, _mask_position_y_, _mask_mode_, _mask_composite_,
+
+        // Logical properties are appended here for the same reason.
+        _padding_inline_, _padding_block_, _padding_inline_start_, _padding_inline_end_, _padding_block_start_,
+        _padding_block_end_,
+
+        _margin_inline_, _margin_block_, _margin_inline_start_, _margin_inline_end_, _margin_block_start_,
+        _margin_block_end_,
+
+        _inset_, _inset_inline_, _inset_block_, _inset_inline_start_, _inset_inline_end_, _inset_block_start_,
+        _inset_block_end_,
+
+        _inline_size_, _block_size_, _min_inline_size_, _max_inline_size_, _min_block_size_, _max_block_size_,
+
+        _border_inline_, _border_block_, _border_inline_start_, _border_inline_end_, _border_block_start_,
+        _border_block_end_,
+
+        _border_inline_width_, _border_inline_style_, _border_inline_color_, _border_block_width_, _border_block_style_,
+        _border_block_color_,
+
+        _border_inline_start_width_, _border_inline_start_style_, _border_inline_start_color_,
+        _border_inline_end_width_, _border_inline_end_style_, _border_inline_end_color_, _border_block_start_width_,
+        _border_block_start_style_, _border_block_start_color_, _border_block_end_width_, _border_block_end_style_,
+        _border_block_end_color_,
+
+        // Interaction media features are appended here for the same reason.
+        _any_hover_, _pointer_, _any_pointer_, _coarse_, _fine_,
+
+        // Multi-column properties are appended here for the same reason.
+        _column_count_, _column_width_, _columns_, _column_fill_, _column_span_, _column_rule_, _column_rule_color_,
+        _column_rule_style_, _column_rule_width_,
+
+        _box_decoration_break_, _transform_, _direction_, _overflow_x_, _overflow_y_,
+
+        // SVG properties are appended here for the same reason.
+        _fill_, _text_shadow_, _transform_origin_, _overflow_wrap_, _word_wrap_, _word_break_, )
 #undef STRING_ID
     extern const string_id empty_id; // _id("")
     extern const string_id star_id;  // _id("*")

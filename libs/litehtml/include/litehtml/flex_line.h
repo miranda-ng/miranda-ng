@@ -21,14 +21,28 @@ namespace litehtml
         baseline last_baseline;
         bool     reverse_main;
         bool     reverse_cross;
+        bool     logical_main_reverse;
+        bool     logical_cross_reverse;
+        bool     cross_is_horizontal;
+        pixel_t  main_gap;
 
-        flex_line(bool _reverse_main, bool _reverse_cross) :
+        flex_line(bool _reverse_main, bool _reverse_cross, bool _logical_main_reverse, bool _logical_cross_reverse,
+                  bool _cross_is_horizontal, pixel_t _main_gap) :
             reverse_main(_reverse_main),
-            reverse_cross(_reverse_cross)
+            reverse_cross(_reverse_cross),
+            logical_main_reverse(_logical_main_reverse),
+            logical_cross_reverse(_logical_cross_reverse),
+            cross_is_horizontal(_cross_is_horizontal),
+            main_gap(_main_gap)
         {
         }
 
-        void    init(pixel_t container_main_size, bool fit_container, bool is_row_direction,
+        pixel_t gap_size() const
+        {
+            return items.size() > 1 ? main_gap * static_cast<int>(items.size() - 1) : 0_px;
+        }
+
+        void    init(pixel_t container_main_size, bool fit_container, bool is_row_direction, bool stretch_to_height,
                      const litehtml::containing_block_context& self_size, litehtml::formatting_context* fmt_ctx);
         bool    distribute_main_auto_margins(pixel_t free_main_size);
         pixel_t calculate_items_position(pixel_t container_main_size, flex_justify_content justify_content,

@@ -3,6 +3,7 @@
 
 #include "element.h"
 #include "document.h"
+#include <optional>
 
 namespace litehtml
 {
@@ -10,22 +11,32 @@ namespace litehtml
     {
       protected:
         std::string m_text;
-        std::string m_transformed_text;
-        size        m_size;
-        bool        m_use_transformed;
-        bool        m_draw_spaces;
+        // Text to render instead of m_text (text-transform, collapsed white space, tabs)
+        std::optional<std::string> m_transformed_text;
+        size                       m_size;
+        bool                       m_draw_spaces;
+
+        const std::string& display_text() const
+        {
+            return m_transformed_text ? *m_transformed_text : m_text;
+        }
 
       public:
         el_text(const char* text, const document::ptr& doc);
 
         void get_text(std::string& text) const override;
+
+        const std::string* rendered_text() const override
+        {
+            return &display_text();
+        }
         void compute_styles(bool recursive) override;
         bool is_text() const override
         {
             return true;
         }
 
-        void        draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
+        void        draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                          const std::shared_ptr<render_item>& ri) override;
         std::string dump_get_name() override;
 

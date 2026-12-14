@@ -13,8 +13,6 @@ class NSWebPage : public document_container
 	images_map m_images;
 	fonts_map  m_fonts;
 
-	position::vector	m_clips;
-	HRGN m_hClipRgn;
 	HDC m_tmp_hdc;
 
 	NewstoryListData &ctrl;
@@ -29,7 +27,7 @@ class NSWebPage : public document_container
 	void set_caption(const char *caption) override;
 	void set_cursor(const char *cursor) override;
 
-	void draw_image(uint_ptr hdc, const background_layer &layer, const std::string &url, const std::string &base_url) override;
+	void draw_image(uint_ptr hdc, const background_layer &layer, uint_ptr image_id, const clipping *clip) override;
 	void get_img_size(uint_ptr img, size &sz);
 
 	// document_container members
@@ -38,37 +36,35 @@ class NSWebPage : public document_container
 	const char* get_default_font_name() const override;
 	pixel_t get_default_font_size() const override;
 	
-	void draw_text(uint_ptr hdc, const char *text, uint_ptr hFont, web_color color, const position &pos) override;
+	void draw_text(uint_ptr hdc, const char *text, const draw_text_opt &opt) override;
 	pixel_t text_width(const char *text, uint_ptr hFont) override;
 	void transform_text(std::string &text, text_transform tt) override;
 
-	void draw_borders(uint_ptr hdc, const borders &borders, const position &draw_pos, bool root) override;
+	void draw_borders(uint_ptr hdc, const borders &borders, const position &draw_pos, bool root, const clipping *clip) override;
 	void draw_ellipse(HDC hdc, int x, int y, int width, int height, web_color color, int line_width);
-	void draw_list_marker(uint_ptr hdc, const list_marker &marker) override;
-	void draw_solid_fill(uint_ptr, const background_layer &, const web_color &) override;
+	void draw_list_marker(uint_ptr hdc, const list_marker &marker, const clipping *clip) override;
+	void draw_solid_fill(uint_ptr, const background_layer &, const web_color &, const clipping *clip) override;
 
-	void draw_linear_gradient(uint_ptr, const background_layer &, const background_layer::linear_gradient &) override;
-	void draw_radial_gradient(uint_ptr, const background_layer &, const background_layer::radial_gradient &) override;
-	void draw_conic_gradient(uint_ptr, const background_layer &, const background_layer::conic_gradient &) override;
+	void draw_linear_gradient(uint_ptr, const background_layer &, const background_layer::linear_gradient &, const clipping *clip) override;
+	void draw_radial_gradient(uint_ptr, const background_layer &, const background_layer::radial_gradient &, const clipping *clip) override;
+	void draw_conic_gradient(uint_ptr, const background_layer &, const background_layer::conic_gradient &, const clipping *clip) override;
+
+	void draw_combobox_marker(uint_ptr hdc, const position &pos, const web_color &color, const clipping *clip) override;
+	void draw_checkbox_marker(uint_ptr hdc, const position &pos, const web_color &color, const clipping *clip) override;
 
 	void fill_ellipse(HDC hdc, int x, int y, int width, int height, web_color color);
 	void fill_rect(HDC hdc, int x, int y, int width, int height, web_color color);
 
 	pixel_t pt_to_px(float pt) const override;
 
-	void add_image(LPCWSTR url, uint_ptr img);
-	void load_image(const char *src, const char *baseurl, bool redraw_on_ready) override;
-	void get_image_size(const char *src, const char *baseurl, size &sz) override;
+	void     add_image(LPCWSTR url, uint_ptr img);
+	uint_ptr load_image(const std::string &src, const std::string &baseurl, bool redraw_on_ready) override;
+	void     get_image_size(uint_ptr image_id, size &sz) override;
 
 	element::ptr create_element(const char *tag_name, const string_map &attributes, const document::ptr &doc) override;
 	void get_media_features(media_features &media) const override;
 	void get_language(std::string &language, std::string &culture) const override;
 	void link(const document::ptr &doc, const element::ptr &el) override;
-
-	void apply_clip(HDC hdc);
-	void del_clip() override;
-	void release_clip(HDC hdc);
-	void set_clip(const position &pos, const border_radiuses &bdr_radius) override;
 
 	void on_mouse_event(const litehtml::element::ptr &, litehtml::mouse_event) override {}
 

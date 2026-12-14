@@ -3,6 +3,7 @@
 
 #include "formatting_context.h"
 #include "render_item.h"
+#include <optional>
 
 namespace litehtml
 {
@@ -21,6 +22,10 @@ namespace litehtml
      */
     class flex_item
     {
+        std::optional<containing_block_context> m_last_layout;
+        position                                m_last_position;
+        margins                                 m_last_margins;
+
       public:
         std::shared_ptr<render_item> el;
 
@@ -35,8 +40,10 @@ namespace litehtml
         int     shrink                    = 0;
         pixel_t scaled_flex_shrink_factor = 0;
 
-        bool             frozen      = false;
-        flex_clamp_state clamp_state = flex_clamp_state_unclamped;
+        bool             frozen               = false;
+        bool             stretch_full_width   = false;
+        pixel_t          stretch_render_width = 0_px;
+        flex_clamp_state clamp_state          = flex_clamp_state_unclamped;
 
         int order     = 0;
         int src_order = 0;
@@ -67,27 +74,31 @@ namespace litehtml
             }
             return false;
         }
-        void            init(const litehtml::containing_block_context& self_size, litehtml::formatting_context* fmt_ctx,
-                             flex_align_items align_items);
-        virtual void    apply_main_auto_margins()                    = 0;
-        virtual bool    apply_cross_auto_margins(pixel_t cross_size) = 0;
-        virtual void    set_main_position(pixel_t pos)               = 0;
-        virtual void    set_cross_position(pixel_t pos)              = 0;
-        virtual pixel_t get_el_main_size()                           = 0;
-        virtual pixel_t get_el_cross_size()                          = 0;
+        void            init(const litehtml::containing_block_context& self_size, flex_align_items align_items,
+                             litehtml::formatting_context* fmt_ctx);
+        void            render(pixel_t x, pixel_t y, const containing_block_context& size, formatting_context* fmt_ctx);
+        bool            can_reuse_layout() const;
+        virtual void    apply_main_auto_margins()                     = 0;
+        virtual bool    apply_cross_auto_margins(const flex_line& ln) = 0;
+        virtual void    set_main_position(pixel_t pos)                = 0;
+        virtual void    set_cross_position(pixel_t pos)               = 0;
+        virtual pixel_t get_el_main_size()                            = 0;
+        virtual pixel_t get_el_cross_size()                           = 0;
 
         void    place(flex_line& ln, pixel_t main_pos, const containing_block_context& self_size,
                       formatting_context* fmt_ctx);
+        bool    is_stretched_in_single_line() const;
         pixel_t get_last_baseline(baseline::_baseline_type type) const;
         pixel_t get_first_baseline(baseline::_baseline_type type) const;
 
       protected:
         virtual void direction_specific_init(const litehtml::containing_block_context& self_size,
                                              litehtml::formatting_context*             fmt_ctx) = 0;
+        virtual void apply_main_size(const containing_block_context& /*self_size*/, formatting_context* /*fmt_ctx*/) {}
         virtual void align_stretch(flex_line& ln, const containing_block_context& self_size,
-                                   formatting_context* fmt_ctx)                                 = 0;
+                                   formatting_context* fmt_ctx)  = 0;
         virtual void align_baseline(flex_line& ln, const containing_block_context& self_size,
-                                    formatting_context* fmt_ctx)                                = 0;
+                                    formatting_context* fmt_ctx) = 0;
     };
 
     /**
@@ -102,7 +113,7 @@ namespace litehtml
         }
 
         void    apply_main_auto_margins() override;
-        bool    apply_cross_auto_margins(pixel_t cross_size) override;
+        bool    apply_cross_auto_margins(const flex_line& ln) override;
         void    set_main_position(pixel_t pos) override;
         void    set_cross_position(pixel_t pos) override;
         pixel_t get_el_main_size() override;
@@ -129,7 +140,7 @@ namespace litehtml
         }
 
         void    apply_main_auto_margins() override;
-        bool    apply_cross_auto_margins(pixel_t cross_size) override;
+        bool    apply_cross_auto_margins(const flex_line& ln) override;
         void    set_main_position(pixel_t pos) override;
         void    set_cross_position(pixel_t pos) override;
         pixel_t get_el_main_size() override;
@@ -138,6 +149,7 @@ namespace litehtml
       protected:
         void direction_specific_init(const litehtml::containing_block_context& self_size,
                                      litehtml::formatting_context*             fmt_ctx) override;
+        void apply_main_size(const containing_block_context& self_size, formatting_context* fmt_ctx) override;
         void align_stretch(flex_line& ln, const containing_block_context& self_size,
                            formatting_context* fmt_ctx) override;
         void align_baseline(flex_line& ln, const containing_block_context& self_size,

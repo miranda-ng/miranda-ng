@@ -765,8 +765,8 @@ void NewstoryListData::OpenUrl()
 
 static void recursive_set_color(element::ptr el, const web_color &fore, const background &back)
 {
-	el->css_w().set_bg(back);
-	el->css_w().set_color(fore);
+	el->css().set_bg(back);
+	el->css().set_color(fore);
 
 	for (auto &it : el->children()) {
 		if (it->tag() == _a_ || (it->tag() == _font_ && mir_strcmp(it->get_attr("class"), "body")))

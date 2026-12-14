@@ -99,6 +99,12 @@ namespace litehtml
         return is_ident_start_code_point(ch) || is_digit(ch) || ch == '-';
     }
 
+    static bool is_ascii_ident_code_point(char ch)
+    {
+        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' ||
+               ch == '-';
+    }
+
     // Consume the next input code point. Return the current input code point.
     // When we know that next input char is ASCII and not NUL, we can just write str[index++] instead.
     int css_tokenizer::consume_char()
@@ -236,7 +242,7 @@ namespace litehtml
                     break;
                 }
                 // Otherwise, if the next input code point is a newline, consume it.
-                else if(str[index] == '\n')
+                if(str[index] == '\n')
                 {
                     index++;
                 }
@@ -251,11 +257,11 @@ namespace litehtml
                 if(ch == ending_code_point)
                 {
                     return token;
-                } else // anything else
-                {
-                    // Append the current input code point to the <string-token>’s value.
-                    append_char(token.str(), ch);
                 }
+                // anything else
+                // Append the current input code point to the <string-token>’s value.
+                append_char(token.str(), ch);
+
                 break;
             }
         }
@@ -293,6 +299,14 @@ namespace litehtml
 
         while(true)
         {
+            // Fast path: append a run of ASCII ident code points at once.
+            int start = index;
+            while(is_ascii_ident_code_point(str[index]))
+            {
+                index++;
+            }
+            result.append(str, start, index - start);
+
             // Repeatedly consume the next input code point from the stream:
             int ch = consume_char();
 
@@ -845,7 +859,7 @@ namespace litehtml
             {
                 break;
             }
-            tokens.push_back(token);
+            tokens.push_back(std::move(token));
         }
         return tokens;
     }

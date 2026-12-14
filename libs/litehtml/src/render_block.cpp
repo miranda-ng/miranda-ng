@@ -6,21 +6,18 @@
 #include "html_tag.h"
 #include "render_block_context.h"
 #include "render_inline_context.h"
+#include "render_multicol.h"
 #include "types.h"
 #include <algorithm>
 
-litehtml::rendered_width litehtml::render_item_block::place_float(const std::shared_ptr<render_item>& el, pixel_t top,
-                                                                  const containing_block_context& self_size,
-                                                                  formatting_context*             fmt_ctx)
+litehtml::pixel_t litehtml::render_item_block::place_float(const std::shared_ptr<render_item>& el, pixel_t top,
+                                                           const containing_block_context& self_size,
+                                                           formatting_context*             fmt_ctx)
 {
     pixel_t line_top  = fmt_ctx->get_cleared_top(el, top);
     pixel_t line_left = 0_px;
 
-    auto nv = el->render(line_left, line_top, self_size.new_width(self_size.render_width), fmt_ctx);
-    if(nv.natural_width < el->width() && el->src_el()->css().get_width().is_predefined())
-    {
-        el->render(line_left, line_top, self_size.new_width(nv.natural_width), fmt_ctx);
-    }
+    auto ret_width = el->render(line_left, line_top, self_size, fmt_ctx);
 
     formatting_context::new_position new_pos;
     formatting_context::el_position  el_pos;
@@ -38,17 +35,16 @@ litehtml::rendered_width litehtml::render_item_block::place_float(const std::sha
         el_pos.el_pos.x = self_size.render_width.value - el_pos.el_pos.width;
         new_pos         = fmt_ctx->place_to_right(el_pos);
     }
-    nv.min_width = nv.natural_width;
     if(new_pos.found)
     {
         el->pos().x = new_pos.left + el->content_offset_left();
         el->pos().y = new_pos.top + el->content_offset_top();
     }
-    nv.natural_width = self_size.render_width.value - new_pos.width + nv.natural_width;
-    fmt_ctx->add_float(el, nv.min_width, self_size.context_idx);
+    ret_width += self_size.render_width.value - new_pos.width;
+    fmt_ctx->add_float(el, self_size.context_idx);
     fix_line_width(el->src_el()->css().get_float(), self_size, fmt_ctx);
 
-    return nv;
+    return ret_width;
 }
 
 std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
@@ -119,9 +115,13 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
             break;
         }
     }
-    if(has_block_level)
+    // A multi-column container always flows its content as block level boxes, so inline runs are
+    // wrapped into anonymous blocks the same way a block formatting context does.
+    const bool is_multicol = src_el()->css().is_multicol_container();
+    if(has_block_level || is_multicol)
     {
-        ret = std::make_shared<render_item_block_context>(src_el());
+        ret = is_multicol ? std::make_shared<render_item_multicol>(src_el())
+                          : std::make_shared<render_item_block_context>(src_el());
         ret->parent(parent());
 
         auto                 doc = src_el()->get_document();
@@ -193,16 +193,80 @@ std::shared_ptr<litehtml::render_item> litehtml::render_item_block::init()
     return ret;
 }
 
-litehtml::rendered_width litehtml::render_item_block::_render(pixel_t x, pixel_t y,
-                                                              const containing_block_context& containing_block_size,
-                                                              formatting_context* fmt_ctx, bool second_pass)
+litehtml::pixel_t litehtml::render_item_block::_render(pixel_t x, pixel_t y,
+                                                       const containing_block_context& containing_block_size,
+                                                       formatting_context* fmt_ctx, bool second_pass)
 {
     containing_block_context self_size = calculate_containing_block_context(containing_block_size);
+
+    // A width clamped by min/max-width still reports the width its content takes without the clamp
+    const bool clamped = self_size.width.type != containing_block_context::cbc_value_type_absolute && !second_pass &&
+                         !is_root() && self_size.unclamped_render_width != self_size.render_width.value;
+    const bool intrinsic_min_height = css().get_min_height().is_intrinsic_sizing();
+    const bool intrinsic_max_height = css().get_max_height().is_intrinsic_sizing();
+    bool       content_measured     = false;
+    pixel_t    measured_width       = 0_px;
+    if(intrinsic_min_height || intrinsic_max_height)
+    {
+        auto               measure      = self_size;
+        auto               old_margins  = m_margins;
+        formatting_context measure_ctx  = *fmt_ctx;
+        measure.min_height              = {0_px, containing_block_context::cbc_value_type_none};
+        measure.max_height              = {0_px, containing_block_context::cbc_value_type_none};
+        measure.size_mode              |= containing_block_context::size_mode_measure_height;
+        m_pos.height                    = 0_px;
+        measured_width                  = _render_content(x, y, second_pass, measure, &measure_ctx);
+        auto natural_height             = m_pos.height;
+        if(src_el()->is_block_formatting_context())
+        {
+            natural_height = std::max(natural_height, measure_ctx.get_floats_height());
+        }
+        natural_height             = std::max(0_px, natural_height);
+        m_intrinsic_content_height = natural_height;
+
+        const bool flex_or_grid =
+            is_one_of(css().get_display(), display_flex, display_inline_flex, display_grid, display_inline_grid);
+        const bool intrinsic_bounds_only = (intrinsic_min_height || css().get_min_height().is_auto_or_none()) &&
+                                           (intrinsic_max_height || css().get_max_height().is_auto_or_none());
+        const bool same_container_height =
+            self_size.height.type == containing_block_context::cbc_value_type_auto ||
+            std::max(0_px, self_size.height.value - box_sizing_height()) == natural_height;
+        content_measured = !clamped && (!flex_or_grid || (intrinsic_bounds_only && same_container_height));
+        if(content_measured)
+        {
+            *fmt_ctx = std::move(measure_ctx);
+        } else
+        {
+            m_margins    = old_margins;
+            m_pos.height = 0_px;
+        }
+
+        if(intrinsic_min_height)
+        {
+            self_size.min_height = {natural_height, containing_block_context::cbc_value_type_absolute};
+        }
+        if(intrinsic_max_height)
+        {
+            self_size.max_height = {natural_height, containing_block_context::cbc_value_type_absolute};
+        }
+    }
 
     //*****************************************
     // Render content
     //*****************************************
-    auto [ret_width, ret_min_width] = _render_content(x, y, second_pass, self_size, fmt_ctx);
+    pixel_t natural_width = 0_px;
+    if(clamped)
+    {
+        containing_block_context natural_size    = self_size;
+        formatting_context       natural_fmt_ctx = *fmt_ctx; // keep the measuring pass from leaving floats behind
+        natural_size.width.value = natural_size.render_width.value = self_size.unclamped_render_width;
+        natural_width = _render_content(x, y, second_pass, natural_size, &natural_fmt_ctx);
+    }
+    auto ret_width = content_measured ? measured_width : _render_content(x, y, second_pass, self_size, fmt_ctx);
+    if(clamped)
+    {
+        ret_width = natural_width;
+    }
     //*****************************************
 
     if(src_el()->css().get_display() == display_list_item)
@@ -213,80 +277,17 @@ litehtml::rendered_width litehtml::render_item_block::_render(pixel_t x, pixel_t
         }
     }
 
-    bool requires_rerender = false; // when true, the second pass for content rendering is required
-
-    // Set block width
-    if((containing_block_size.size_mode & containing_block_context::size_mode_content) == 0)
+    if(self_size.width.type == containing_block_context::cbc_value_type_absolute)
     {
-        if(self_size.width.type == containing_block_context::cbc_value_type_absolute)
-        {
-            ret_width = m_pos.width = self_size.render_width;
-        } else
-        {
-            m_pos.width = self_size.render_width;
-        }
-    } else
-    {
-        m_pos.width = ret_width;
-        if(self_size.width.type == containing_block_context::cbc_value_type_absolute && ret_width > self_size.width)
-        {
-            ret_width = self_size.width;
-        }
-    }
-
-    // Fix width with max-width attribute
-    if(self_size.max_width.type != containing_block_context::cbc_value_type_none)
-    {
-        if(m_pos.width > self_size.max_width)
-        {
-            m_pos.width       = self_size.max_width;
-            requires_rerender = true;
-        }
-    }
-
-    // Fix width with min-width attribute
-    if(self_size.min_width.type != containing_block_context::cbc_value_type_none)
-    {
-        if(m_pos.width < self_size.min_width)
-        {
-            m_pos.width       = self_size.min_width;
-            requires_rerender = true;
-        }
-    } else if(m_pos.width < 0_px)
-    {
-        m_pos.width = 0_px;
-    }
-
-    // re-render content with new width if required
-    if(requires_rerender && !second_pass && !is_root())
-    {
-        if(src_el()->is_block_formatting_context())
-        {
-            fmt_ctx->clear_floats(-1);
-        } else
-        {
-            fmt_ctx->clear_floats(self_size.context_idx);
-        }
-
-        _render_content(x, y, true, self_size.new_width(m_pos.width), fmt_ctx);
+        m_pos.width = self_size.render_width;
+        ret_width   = m_pos.width;
     }
 
     // Set block height
     if(self_size.height.type != containing_block_context::cbc_value_type_auto &&
        ((containing_block_size.size_mode & containing_block_context::size_mode_content) == 0))
     {
-        // TODO: Something wrong here
-        // Percentage height from undefined containing block height is usually <= 0
-        if(self_size.height.type == containing_block_context::cbc_value_type_percentage)
-        {
-            if(self_size.height.value > 0_px)
-            {
-                m_pos.height = self_size.height;
-            }
-        } else
-        {
-            m_pos.height = self_size.height;
-        }
+        m_pos.height  = self_size.height;
         m_pos.height -= box_sizing_height();
     } else if(src_el()->is_block_formatting_context())
     {
@@ -302,19 +303,34 @@ litehtml::rendered_width litehtml::render_item_block::_render(pixel_t x, pixel_t
         }
     }
 
-    // Fix height with min-height attribute
-    if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+    const auto apply_min_height = [&]() {
+        if(self_size.min_height.type != containing_block_context::cbc_value_type_none)
+        {
+            m_pos.height = std::max<pixel_t>(m_pos.height, self_size.min_height);
+        } else if(m_pos.height < 0_px)
+        {
+            m_pos.height = 0;
+        }
+    };
+    const auto apply_max_height = [&]() {
+        if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
+        {
+            m_pos.height = std::min<pixel_t>(m_pos.height, self_size.max_height);
+        }
+    };
+    if(css().get_height().is_intrinsic_sizing() || intrinsic_min_height || intrinsic_max_height)
     {
-        m_pos.height = std::max<pixel_t>(m_pos.height, self_size.min_height);
-    } else if(m_pos.height < 0_px)
+        apply_max_height();
+        apply_min_height();
+    } else
     {
-        m_pos.height = 0;
+        apply_min_height();
+        apply_max_height();
     }
 
-    // Fix width with max-width attribute
-    if(self_size.max_height.type != containing_block_context::cbc_value_type_none)
+    if(src_el()->centers_in_flow_content())
     {
-        m_pos.height = std::min<pixel_t>(m_pos.height, self_size.max_height);
+        apply_vertical_align(va_middle);
     }
 
     // calculate the final position
@@ -324,32 +340,16 @@ litehtml::rendered_width litehtml::render_item_block::_render(pixel_t x, pixel_t
 
     if(src_el()->css().get_display() == display_list_item)
     {
-        std::string list_image = src_el()->css().get_list_style_image();
-        if(!list_image.empty())
+        const auto& image_id = src_el()->css().get_list_style_image_id();
+        if(image_id)
         {
-            size        sz;
-            std::string list_image_baseurl = src_el()->css().get_list_style_image_baseurl();
-            src_el()->get_document()->container()->get_image_size(list_image.c_str(), list_image_baseurl.c_str(), sz);
+            size sz;
+            src_el()->get_document()->container()->get_image_size(*image_id, sz);
             m_pos.height = std::max(m_pos.height, sz.height);
         }
     }
 
-    rendered_width ret;
-    ret.natural_width = ret_width + content_offset_width();
-    if(css().get_overflow() > overflow_visible && css().get_width().is_predefined() &&
-       css().get_display() != display_table_cell)
-    {
-        ret.min_width = content_offset_left() + content_offset_right();
-    } else
-    {
-        if(css().get_width().is_predefined())
-        {
-            ret.min_width = ret_min_width + content_offset_width();
-        } else
-        {
-            ret.min_width = width();
-        }
-    }
+    ret_width += content_offset_width();
 
-    return ret;
+    return ret_width;
 }

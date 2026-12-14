@@ -163,6 +163,63 @@ namespace litehtml
 
     decoder::ptr get_decoder(encoding _encoding);
 
+    // Returns true if the utf-8 decoder would decode input without errors, i.e. into an identical string.
+    static bool is_valid_utf8(const std::string& input)
+    {
+        const auto* p   = reinterpret_cast<const unsigned char*>(input.data());
+        const auto* end = p + input.size();
+        while(p < end)
+        {
+            unsigned char b = *p++;
+            if(b <= 0x7F)
+            {
+                continue;
+            }
+            int           needed;
+            unsigned char lower = 0x80;
+            unsigned char upper = 0xBF;
+            if(b >= 0xC2 && b <= 0xDF)
+            {
+                needed = 1;
+            } else if(b >= 0xE0 && b <= 0xEF)
+            {
+                needed = 2;
+                if(b == 0xE0)
+                {
+                    lower = 0xA0;
+                }
+                if(b == 0xED)
+                {
+                    upper = 0x9F;
+                }
+            } else if(b >= 0xF0 && b <= 0xF4)
+            {
+                needed = 3;
+                if(b == 0xF0)
+                {
+                    lower = 0x90;
+                }
+                if(b == 0xF4)
+                {
+                    upper = 0x8F;
+                }
+            } else
+            {
+                return false;
+            }
+            for(int i = 0; i < needed; i++, p++)
+            {
+                if(p == end || *p < lower || *p > upper)
+                {
+                    return false;
+                }
+                lower = 0x80;
+                upper = 0xBF;
+            }
+        }
+        return true;
+    }
+
     // https://encoding.spec.whatwg.org/#decode
     // input is copied because it can be modified by GB18030, ISO-2022-JP and UTF-16 decoders
     void decode(std::string input, encoding _encoding, std::string& output)
@@ -176,6 +233,12 @@ namespace litehtml
             _encoding = bom_encoding;
             int len   = (_encoding == encoding::utf_8 ? 3 : 2);
             input.erase(0, len); // remove BOM
+        }
+
+        if(_encoding == encoding::utf_8 && is_valid_utf8(input))
+        {
+            output += input;
+            return;
         }
 
         // 3.
@@ -5456,98 +5519,97 @@ namespace litehtml
             {
                 m_state = ESCAPE_START;
                 return result_continue;
-            } else if(b >= 0 && b <= 0x7F && b != 0x0E && b != 0x0F && b != 0x1B)
+            }
+            if(b >= 0 && b <= 0x7F && b != 0x0E && b != 0x0F && b != 0x1B)
             {
                 m_output = false;
                 *ch      = b;
                 return result_codepoint;
-            } else if(b == EOF)
+            }
+            if(b == EOF)
             {
                 return result_finished;
-            } else
-            {
-                m_output = false;
-                return result_error;
             }
-            break;
+            m_output = false;
+            return result_error;
 
         case ROMAN:
             if(b == 0x1B)
             {
                 m_state = ESCAPE_START;
                 return result_continue;
-            } else if(b == 0x5C)
+            }
+            if(b == 0x5C)
             {
                 m_output = false;
                 *ch      = 0xA5;
                 return result_codepoint;
-            } else if(b == 0x7E)
+            }
+            if(b == 0x7E)
             {
                 m_output = false;
                 *ch      = 0x203E;
                 return result_codepoint;
-            } else if(b >= 0 && b <= 0x7F && b != 0x0E && b != 0x0F && b != 0x1B && b != 0x5C && b != 0x7E)
+            }
+            if(b >= 0 && b <= 0x7F && b != 0x0E && b != 0x0F && b != 0x1B && b != 0x5C && b != 0x7E)
             {
                 m_output = false;
                 *ch      = b;
                 return result_codepoint;
-            } else if(b == EOF)
+            }
+            if(b == EOF)
             {
                 return result_finished;
-            } else
-            {
-                m_output = false;
-                return result_error;
             }
-            break;
+            m_output = false;
+            return result_error;
 
         case KATAKANA:
             if(b == 0x1B)
             {
                 m_state = ESCAPE_START;
                 return result_continue;
-            } else if(b >= 0x21 && b <= 0x5F)
+            }
+            if(b >= 0x21 && b <= 0x5F)
             {
                 m_output = false;
                 *ch      = 0xFF61 - 0x21 + b;
                 return result_codepoint;
-            } else if(b == EOF)
+            }
+            if(b == EOF)
             {
                 return result_finished;
-            } else
-            {
-                m_output = false;
-                return result_error;
             }
-            break;
+            m_output = false;
+            return result_error;
 
         case LEAD_BYTE:
             if(b == 0x1B)
             {
                 m_state = ESCAPE_START;
                 return result_continue;
-            } else if(b >= 0x21 && b <= 0x7E)
+            }
+            if(b >= 0x21 && b <= 0x7E)
             {
                 m_output = false;
                 m_lead   = b;
                 m_state  = TRAIL_BYTE;
                 return result_continue;
-            } else if(b == EOF)
+            }
+            if(b == EOF)
             {
                 return result_finished;
-            } else
-            {
-                m_output = false;
-                return result_error;
             }
-            break;
+            m_output = false;
+            return result_error;
 
         case TRAIL_BYTE:
             if(b == 0x1B)
             {
                 m_state = ESCAPE_START;
                 return result_error;
-            } else if(b >= 0x21 && b <= 0x7E)
+            }
+            if(b >= 0x21 && b <= 0x7E)
             {
                 m_state        = LEAD_BYTE;
                 int pointer    = (m_lead - 0x21) * 94 + b - 0x21;
@@ -5558,16 +5620,14 @@ namespace litehtml
                 }
                 *ch = code_point;
                 return result_codepoint;
-            } else if(b == EOF) // same as last else
-            {
-                m_state = LEAD_BYTE;
-                return result_error;
-            } else
+            }
+            if(b == EOF) // same as last else
             {
                 m_state = LEAD_BYTE;
                 return result_error;
             }
-            break;
+            m_state = LEAD_BYTE;
+            return result_error;
 
         case ESCAPE_START:
             // 1.
@@ -7994,10 +8054,9 @@ namespace litehtml
         if(is_whitespace(str[index]) || str[index] == '>')
         {
             return true;
-        } else // A..Z or anything else
-        {
-            value += static_cast<char>(lowcase(str[index]));
         }
+        // A..Z or anything else
+        value += static_cast<char>(lowcase(str[index]));
 
         // 12.
         increment(index, str);
