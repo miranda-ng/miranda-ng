@@ -644,6 +644,30 @@ void WhatsAppProto::ProcessReceipt(MCONTACT hContact, const char *msgId, bool bR
 
 	if (bRead)
 		db_event_markRead(hContact, hEvent, true);
+
+	// Receipt for one of our own messages, reported the usual Miranda way so message windows
+	// can show it: db_event_delivered() = delivered to the recipient's device (two grey
+	// ticks), contact setting RemoteRead = last own event read by the recipient (two blue ticks).
+	// AI NOTICE: receipt reporting was created with AI assistance (Claude, Anthropic) - review before use.
+	DB::EventInfo dbei(hEvent, false);
+	if (!dbei || !dbei.bSent)
+		return;
+
+	MCONTACT hEventContact = db_event_getContact(hEvent);
+	if (hEventContact == 0)
+		hEventContact = hContact;
+
+	db_event_delivered(hEventContact, hEvent); // a read message has been delivered as well
+
+	if (bRead) {
+		// RemoteRead only moves forward, receipts may arrive out of order
+		MEVENT hOld = getDword(hEventContact, "RemoteRead");
+		if (hOld != hEvent) {
+			DB::EventInfo old(hOld, false);
+			if (!old || old.getUnixtime() <= dbei.getUnixtime())
+				setDword(hEventContact, "RemoteRead", hEvent);
+		}
+	}
 }
 
 void WhatsAppProto::OnReceiveReceipt(const WANode &node)
@@ -655,8 +679,18 @@ void WhatsAppProto::OnReceiveReceipt(const WANode &node)
 		return;
 	}
 
+	// no type = delivered to a device of the recipient, "read" / "played" = read by the
+	// recipient; other types (sender, inactive, read-self, ...) do not change our messages
+	auto *pszType = node.getAttr("type");
+	bool bRead = !mir_strcmp(pszType, "read") || !mir_strcmp(pszType, "played");
+	bool bDelivered = (pszType == nullptr || *pszType == 0);
+
+	if (!bRead && !bDelivered) {
+		SendAck(node);
+		return;
+	}
+
 	if (auto *pUser = FindUser(node.getAttr("from"))) {
-		bool bRead = mir_strcmp(node.getAttr("type"), "read") == 0;
 		ProcessReceipt(pUser->hContact, node.getAttr("id"), bRead);
 
 		if (auto *pList = node.getChild("list"))
