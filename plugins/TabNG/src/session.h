@@ -100,6 +100,11 @@ class ChatSession
 	MEVENT m_hOldest = 0;            // oldest loaded event
 	bool   m_bHistoryComplete = false;
 
+	// read receipt of the other side: last own event read ("RemoteRead") and its time
+	MEVENT m_hRemoteRead = 0;
+	time_t m_tRemoteRead = 0;
+	void   ApplyRemoteRead();
+
 	std::unique_ptr<ChatMessage> CreateFromEvent(MEVENT hEvent);
 	void ResolveQuote(ChatMessage &msg, const char *szModule);
 

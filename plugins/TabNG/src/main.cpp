@@ -131,6 +131,7 @@ static LRESULT DispatcherImpl(void*, HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 		return 0;
 
 	case WM_NG_DELIVERED:
+		StoreDelivered((MEVENT)lParam);
 		if (pWnd) pWnd->OnDelivered(hContact, (MEVENT)lParam);
 		return 0;
 

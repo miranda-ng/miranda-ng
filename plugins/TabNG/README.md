@@ -110,6 +110,26 @@ RichEdit controls for the log and the input box.
 | `src/options.cpp` | Options page |
 | `src/utils.cpp` | Time/date formatting, initials, clipboard |
 
+## Delivery and read receipts
+
+Own messages show their state at the bottom right of the bubble:
+
+| Symbol | Meaning | Source |
+|---|---|---|
+| 🕓 | handed over to the protocol, no answer yet | `PSS_MESSAGE` |
+| ✓ grey | sent – the server accepted the message | `ME_PROTO_ACK` (success), event in the database |
+| ✓✓ grey | delivered to the recipient's device | `db_event_delivered()` → `ME_DB_EVENT_DELIVERED` |
+| ✓✓ blue | read by the recipient | contact setting `RemoteRead` (DWORD, protocol module) = last own event that was read |
+
+The core only fires `ME_DB_EVENT_DELIVERED`, it does not store anything. TabNG therefore
+writes the JSON field `"dlv": 1` into the own event (`db_event_setJson`) so the double tick
+survives a restart. `RemoteRead` is cumulative: every own message up to this event (or, if it
+is not loaded, up to its time) is shown as read.
+
+A protocol only has to call `db_event_delivered()` for a delivery receipt and set `RemoteRead`
+for a read receipt. WhatsApp and Threema need small patches for this (separate commits).
+In group chats the first receipt of any member counts.
+
 ## Smileys and emoji
 
 * **Text smileys** are replaced by Unicode emoji when the word ends, i.e. when a space,

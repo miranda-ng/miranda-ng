@@ -110,6 +110,27 @@ RichEdit-Steuerelemente für Verlauf und Eingabe voraussetzt.
 | `src/options.cpp` | Optionsseite |
 | `src/utils.cpp` | Zeit-/Datumsformatierung, Initialen, Zwischenablage |
 
+## Zustell- und Lesebestätigungen
+
+Eigene Nachrichten zeigen ihren Zustand unten rechts in der Sprechblase:
+
+| Symbol | Bedeutung | Quelle |
+|---|---|---|
+| 🕓 | an das Protokoll übergeben, noch keine Antwort | `PSS_MESSAGE` |
+| ✓ grau | gesendet – der Server hat die Nachricht angenommen | `ME_PROTO_ACK` (Erfolg), Ereignis in der Datenbank |
+| ✓✓ grau | auf dem Gerät des Empfängers zugestellt | `db_event_delivered()` → `ME_DB_EVENT_DELIVERED` |
+| ✓✓ blau | vom Empfänger gelesen | Kontakteinstellung `RemoteRead` (DWORD, Protokollmodul) = letztes gelesenes eigenes Ereignis |
+
+Der Core löst bei `ME_DB_EVENT_DELIVERED` nur ein Ereignis aus und speichert nichts. TabNG
+schreibt deshalb das JSON-Feld `"dlv": 1` in das eigene Ereignis (`db_event_setJson`), damit
+die zwei Häkchen einen Neustart überstehen. `RemoteRead` wirkt kumulativ: alle eigenen
+Nachrichten bis zu diesem Ereignis (oder, wenn es nicht geladen ist, bis zu seiner Zeit)
+gelten als gelesen.
+
+Ein Protokoll muss bei einer Zustellbestätigung nur `db_event_delivered()` aufrufen und bei
+einer Lesebestätigung `RemoteRead` setzen. WhatsApp und Threema brauchen dafür kleine Patches
+(eigene Commits). In Gruppenchats zählt die erste Bestätigung eines beliebigen Mitglieds.
+
 ## Smileys und Emoji
 
 * **Text-Smileys** werden durch Unicode-Emoji ersetzt, sobald das Wort zu Ende ist, also

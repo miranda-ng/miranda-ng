@@ -266,7 +266,14 @@ std::unique_ptr<ChatMessage> ChatSession::CreateFromEvent(MEVENT hEvent)
 	msg->bEdited = dbei.bEdited;
 	msg->ts = dbei.getUnixtime();
 	msg->bSystem = (dbei.eventType != EVENTTYPE_MESSAGE && dbei.eventType != EVENTTYPE_FILE);
-	msg->state = dbei.bSent ? MsgState::Sent : MsgState::None;
+	msg->state = MsgState::None;
+	if (dbei.bSent) {
+		// receipts: "delivered" is stored in the event (see StoreDelivered), "read" is the
+		// contact setting RemoteRead = last own event the other side has read
+		msg->state = IsEventDelivered(dbei) ? MsgState::Delivered : MsgState::Sent;
+		if (m_hRemoteRead && (hEvent == m_hRemoteRead || msg->ts < m_tRemoteRead))
+			msg->state = MsgState::Read;
+	}
 
 	if (bGroupChat && !dbei.bSent && dbei.szUserId && *dbei.szUserId)
 		msg->wszSender = GetGroupChatSender(hContact, dbei.szUserId);
@@ -420,6 +427,7 @@ int ChatSession::LoadOlder(int iCount)
 	std::reverse(older.begin(), older.end());
 	int iLoaded = (int)older.size();
 	messages.insert(messages.begin(), std::make_move_iterator(older.begin()), std::make_move_iterator(older.end()));
+	ApplyRemoteRead();
 	return iLoaded;
 }
 
@@ -660,18 +668,42 @@ void ChatSession::SetDelivered(MEVENT hEvent)
 
 void ChatSession::SetRemoteRead(MEVENT hEvent)
 {
-	// all own messages up to and including hEvent count as read
-	auto it = std::find_if(messages.begin(), messages.end(), [hEvent](const auto &m) { return m->hEvent == hEvent; });
-	if (it == messages.end())
+	m_hRemoteRead = hEvent;
+	m_tRemoteRead = 0;
+	if (hEvent) {
+		DB::EventInfo dbei(hEvent, false);
+		if (dbei)
+			m_tRemoteRead = dbei.getUnixtime();
+	}
+	ApplyRemoteRead();
+}
+
+// all own messages up to and including the remote read event count as read
+void ChatSession::ApplyRemoteRead()
+{
+	if (m_hRemoteRead == 0)
 		return;
 
-	for (auto p = messages.begin(); p != it + 1; ++p) {
-		auto &msg = **p;
+	auto markRead = [](ChatMessage &msg) {
 		if (msg.bOutgoing && (msg.state == MsgState::Sent || msg.state == MsgState::Delivered)) {
 			msg.state = MsgState::Read;
 			msg.InvalidateLayout();
 		}
+	};
+
+	MEVENT hRead = m_hRemoteRead;
+	auto it = std::find_if(messages.begin(), messages.end(), [hRead](const auto &m) { return m->hEvent == hRead; });
+	if (it != messages.end()) {
+		for (auto p = messages.begin(); p != it + 1; ++p)
+			markRead(**p);
+		return;
 	}
+
+	// the read event is not loaded (older history or not displayable): go by time
+	if (m_tRemoteRead)
+		for (auto &msg : messages)
+			if (msg->hEvent && msg->ts <= m_tRemoteRead)
+				markRead(*msg);
 }
 
 void ChatSession::MarkAllRead()
