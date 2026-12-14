@@ -2,6 +2,13 @@ PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND...
 ONLY MORAL SUPPORT IN SPECIAL CASES CAN BE PROVIDED 8-)
 --------------------------------------------------------------------------------
 
+v7.4
+
+[+] search bar: highlight all hits, jump between them (Enter/F3, Shift+F3),
+    match case and filter mode (show only matching lines); Ctrl+F focuses it
+[*] log lines are stored by the plugin, the list view is virtual now
+
+
 v7.3
 
 [-] bug fixes

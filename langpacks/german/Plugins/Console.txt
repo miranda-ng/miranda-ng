@@ -2,7 +2,7 @@
 ;============================================================
 ;  File: Console.dll
 ;  Plugin: Console
-;  Version: 0.0.7.4
+;  Version: 0.0.7.5
 ;  Authors: Bio
 ;============================================================
 [Console log window for Miranda.]
@@ -51,6 +51,18 @@ Loggen in allen Tabs starten
 Loggen in allen Tabs pausieren
 [Close tab (Ctrl+W)]
 Tab schließen (Strg+W)
+[Previous match (Shift+F3)]
+Vorheriger Treffer (Umschalt+F3)
+[Next match (F3, Enter)]
+Nächster Treffer (F3, Eingabe)
+[Match case]
+Groß-/Kleinschreibung beachten
+[Filter]
+Filter
+[Show only matching lines]
+Nur passende Zeilen anzeigen
+[Search (Ctrl+F)]
+Suchen (Strg+F)
 [*** Console started ***]
 *** Konsole gestartet ***
 [*** Console paused ***]
