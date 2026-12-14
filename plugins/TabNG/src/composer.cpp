@@ -154,6 +154,8 @@ void Composer::ApplyTheme()
 void Composer::OnDeviceLost()
 {
 	m_fmtHint.reset();
+	m_dcrt.reset();
+	m_fmtOverlay.reset();
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -247,6 +249,122 @@ void Composer::InsertText(const wchar_t *pwszText, bool bFocus)
 	UpdateHeight();
 	if (bFocus)
 		Focus();
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// colour emoji in the input box
+//
+// The EDIT control draws text with GDI, which shows emoji only in black and white. After
+// the EDIT has painted, the emoji cells (EM_POSFROMCHAR + GDI width) are painted again
+// with Direct2D/DirectWrite colour fonts through a DC render target. Needs Windows 8.1+
+// (ID2D1DeviceContext); otherwise the black and white emoji stay.
+
+void Composer::UpdateHasEmoji()
+{
+	m_bHasEmoji = false;
+	int len = GetWindowTextLengthW(m_hwndEdit);
+	if (len <= 0)
+		return;
+
+	std::vector<wchar_t> buf(len + 1);
+	GetWindowTextW(m_hwndEdit, buf.data(), len + 1);
+	for (int i = 0; i < len; i++)
+		if (Emoji_ClusterLength(buf.data() + i, len - i) > 0) {
+			m_bHasEmoji = true;
+			break;
+		}
+}
+
+void Composer::PaintColorEmoji()
+{
+	if (!m_bHasEmoji || m_bOverlayUnavailable || !m_hwndEdit || D2D::Factory() == nullptr)
+		return;
+
+	int len = GetWindowTextLengthW(m_hwndEdit);
+	if (len <= 0)
+		return;
+	std::vector<wchar_t> buf(len + 1);
+	GetWindowTextW(m_hwndEdit, buf.data(), len + 1);
+
+	if (!m_dcrt) {
+		auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+			D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96.0f, 96.0f);
+		com_ptr<ID2D1DeviceContext> dc;
+		if (FAILED(D2D::Factory()->CreateDCRenderTarget(&props, m_dcrt.put())) || FAILED(m_dcrt.as(dc))) {
+			m_dcrt.reset();
+			m_bOverlayUnavailable = true;   // no colour fonts on this system
+			return;
+		}
+	}
+
+	HDC hdc = GetDC(m_hwndEdit);
+	if (hdc == nullptr)
+		return;
+
+	RECT rcClient, rcFormat;
+	GetClientRect(m_hwndEdit, &rcClient);
+	SendMessageW(m_hwndEdit, EM_GETRECT, 0, (LPARAM)&rcFormat);
+	HGDIOBJ hOldFont = SelectObject(hdc, m_hFont);
+	TEXTMETRICW tm = {};
+	GetTextMetricsW(hdc, &tm);
+
+	float em = (float)(tm.tmHeight - tm.tmInternalLeading);
+	if (!m_fmtOverlay || em != m_overlayEm) {
+		m_fmtOverlay = D2D::CreateFormatFamily(L"Segoe UI Emoji", std::max(em, 6.0f));
+		m_overlayEm = em;
+		if (m_fmtOverlay) {
+			m_fmtOverlay->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+			m_fmtOverlay->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+			m_fmtOverlay->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+		}
+	}
+
+	DWORD dwSelStart = 0, dwSelEnd = 0;
+	SendMessageW(m_hwndEdit, EM_GETSEL, (WPARAM)&dwSelStart, (LPARAM)&dwSelEnd);
+	bool bFocused = GetFocus() == m_hwndEdit;
+	COLORREF crBack = ToColorRef(CurTheme().inputBg), crSel = GetSysColor(COLOR_HIGHLIGHT);
+
+	auto toColor = [](COLORREF cr) { return D2D1::ColorF(GetRValue(cr) / 255.0f, GetGValue(cr) / 255.0f, GetBValue(cr) / 255.0f); };
+
+	HideCaret(m_hwndEdit);
+	if (m_fmtOverlay && SUCCEEDED(m_dcrt->BindDC(hdc, &rcClient))) {
+		m_dcrt->BeginDraw();
+		m_dcrt->PushAxisAlignedClip(D2D1::RectF((float)rcFormat.left, (float)rcFormat.top, (float)rcFormat.right, (float)rcFormat.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+
+		com_ptr<ID2D1SolidColorBrush> br;
+		m_dcrt->CreateSolidColorBrush(toColor(ToColorRef(CurTheme().text)), br.put());
+
+		for (int i = 0; i < len && br;) {
+			int n = Emoji_ClusterLength(buf.data() + i, len - i);
+			if (n == 0) {
+				i++;
+				continue;
+			}
+
+			LRESULT pos = SendMessageW(m_hwndEdit, EM_POSFROMCHAR, i, 0);
+			SIZE sz = {};
+			if (pos != -1 && GetTextExtentPoint32W(hdc, buf.data() + i, n, &sz)) {
+				float x = (float)(short)LOWORD(pos), y = (float)(short)HIWORD(pos);
+				D2D1_RECT_F cell = D2D1::RectF(x, y, x + sz.cx, y + (float)tm.tmHeight);
+				if (cell.bottom > rcFormat.top && cell.top < rcFormat.bottom) {
+					bool bSel = bFocused && (DWORD)i >= dwSelStart && (DWORD)i < dwSelEnd;
+					br->SetColor(toColor(bSel ? crSel : crBack));
+					m_dcrt->FillRectangle(cell, br.get());
+					br->SetColor(toColor(ToColorRef(CurTheme().text)));
+					m_dcrt->DrawText(buf.data() + i, n, m_fmtOverlay.get(), cell, br.get(), D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+				}
+			}
+			i += n;
+		}
+
+		m_dcrt->PopAxisAlignedClip();
+		if (m_dcrt->EndDraw() == (HRESULT)D2DERR_RECREATE_TARGET)
+			m_dcrt.reset();
+	}
+	ShowCaret(m_hwndEdit);
+
+	SelectObject(hdc, hOldFont);
+	ReleaseDC(m_hwndEdit, hdc);
 }
 
 void Composer::OpenEmojiPicker()
@@ -353,9 +471,17 @@ LRESULT Composer::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 		break;
 
 	case WM_COMMAND:
+		if (LOWORD(wParam) == IDC_INPUT && (HIWORD(wParam) == EN_VSCROLL || HIWORD(wParam) == EN_HSCROLL)) {
+			if (m_bHasEmoji)
+				InvalidateRect(m_hwndEdit, nullptr, FALSE);
+			return 0;
+		}
 		if (LOWORD(wParam) == IDC_INPUT && HIWORD(wParam) == EN_CHANGE) {
 			UpdateHeight();
 			Invalidate();
+			UpdateHasEmoji();
+			if (m_bHasEmoji)
+				InvalidateRect(m_hwndEdit, nullptr, FALSE);   // the EDIT draws typed text directly
 			if (GetWindowTextLengthW(m_hwndEdit) > 0)
 				if (auto *pWnd = CMainWindow::Get())
 					pWnd->OnComposerTyping();
@@ -440,6 +566,15 @@ LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam
 			pWnd->CloseSession(pWnd->GetActive());
 			return 0;
 		}
+		// Ctrl+C without a selection in the input box copies the selection of the log
+		if (bCtrl && (wParam == 'C' || wParam == VK_INSERT) && pWnd) {
+			DWORD dwStart = 0, dwEnd = 0;
+			SendMessageW(hwnd, EM_GETSEL, (WPARAM)&dwStart, (LPARAM)&dwEnd);
+			if (dwStart == dwEnd && pWnd->View().HasSelection()) {
+				pWnd->View().CopySelection();
+				return 0;
+			}
+		}
 		if (bCtrl && wParam == 'A') {
 			SendMessageW(hwnd, EM_SETSEL, 0, -1);
 			return 0;
@@ -479,6 +614,7 @@ LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam
 		{
 			// placeholder text while the field is empty
 			LRESULT res = DefSubclassProc(hwnd, msg, wParam, lParam);
+			pThis->PaintColorEmoji();
 			if (GetWindowTextLengthW(hwnd) == 0) {
 				HDC hdc = GetDC(hwnd);
 				RECT rc;
@@ -496,6 +632,17 @@ LRESULT Composer::EditSubclassImpl(void *ctx, HWND hwnd, UINT msg, WPARAM wParam
 	case WM_SETFOCUS:
 	case WM_KILLFOCUS:
 		InvalidateRect(hwnd, nullptr, TRUE);
+		break;
+
+	case WM_MOUSEMOVE:
+	case WM_LBUTTONUP:
+	case WM_KEYUP:
+		// the selection may have changed: the EDIT repaints it without WM_PAINT
+		if (pThis->m_bHasEmoji && (msg != WM_MOUSEMOVE || (wParam & MK_LBUTTON))) {
+			LRESULT res = DefSubclassProc(hwnd, msg, wParam, lParam);
+			InvalidateRect(hwnd, nullptr, FALSE);
+			return res;
+		}
 		break;
 
 	case WM_NCDESTROY:

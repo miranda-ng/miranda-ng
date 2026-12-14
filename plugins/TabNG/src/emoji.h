@@ -12,6 +12,10 @@
 // options (bEmojiReplace). Returns true if something was replaced.
 bool Emoji_ReplaceBeforeCaret(HWND hwndEdit);
 
+// length (UTF-16 units) of an emoji sequence starting at p, 0 if there is no emoji;
+// handles surrogate pairs, VS16, skin tones, ZWJ sequences, keycaps and flags
+int Emoji_ClusterLength(const wchar_t *p, int cch);
+
 // replaces a smiley at the very end of a text (the last word when sending)
 CMStringW Emoji_ReplaceTrailing(const wchar_t *pwszText);
 

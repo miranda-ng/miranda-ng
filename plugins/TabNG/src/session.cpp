@@ -135,6 +135,124 @@ static CMStringW GetGroupChatSender(MCONTACT hContact, const char *szUserId)
 	return wszUserId.get();
 }
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// quotes / replies
+
+// Threema quote format (v2): "> quote #<16 hex digits>\n\n<reply text>"
+static bool ParseThreemaQuote(CMStringW &wszText, CMStringA &szId)
+{
+	static const wchar_t PREFIX[] = L"> quote #";
+	const int cchPrefix = _countof(PREFIX) - 1;
+	if (wcsncmp(wszText, PREFIX, cchPrefix))
+		return false;
+
+	int i = cchPrefix;
+	while (i < wszText.GetLength() && iswxdigit(wszText[i]))
+		i++;
+	if (i - cchPrefix != 16)
+		return false;
+	if (i < wszText.GetLength() && wszText[i] != '\n')
+		return false;
+
+	szId = _T2A(wszText.Mid(cchPrefix, 16)).get();
+	szId.MakeLower();
+
+	while (i < wszText.GetLength() && wszText[i] == '\n')
+		i++;
+	wszText.Delete(0, i);
+	return true;
+}
+
+// the hex id of a quote may be stored in different forms by the protocol
+static MEVENT FindQuotedEvent(const char *szModule, const CMStringA &szId)
+{
+	if (szModule == nullptr || szId.IsEmpty())
+		return 0;
+
+	if (MEVENT h = db_event_getById(szModule, szId))
+		return h;
+
+	CMStringA szUpper(szId);
+	szUpper.MakeUpper();
+	if (MEVENT h = db_event_getById(szModule, szUpper))
+		return h;
+
+	// 16 hex digits = 8 byte message id, possibly stored as decimal number (both byte orders)
+	if (szId.GetLength() == 16) {
+		uint64_t be = 0, le = 0;
+		for (int i = 0; i < 8; i++) {
+			unsigned b = 0;
+			if (sscanf(szId.c_str() + i * 2, "%2x", &b) != 1)
+				return 0;
+			be = (be << 8) | b;
+			le |= (uint64_t)b << (8 * i);
+		}
+		char buf[32];
+		for (uint64_t v : { be, le }) {
+			mir_snprintf(buf, "%llu", (unsigned long long)v);
+			if (MEVENT h = db_event_getById(szModule, buf))
+				return h;
+		}
+	}
+	return 0;
+}
+
+void ChatSession::ResolveQuote(ChatMessage &msg, const char *szModule)
+{
+	msg.hQuoted = FindQuotedEvent(szModule, msg.szQuoteId);
+	if (msg.hQuoted == 0) {
+		msg.wszQuoteText = TranslateT("Original message not available");
+		return;
+	}
+
+	DB::EventInfo q(msg.hQuoted);
+	if (!q) {
+		msg.hQuoted = 0;
+		msg.wszQuoteText = TranslateT("Original message not available");
+		return;
+	}
+
+	if (q.bSent)
+		msg.wszQuoteAuthor = TranslateT("You");
+	else if (bGroupChat && q.szUserId && *q.szUserId)
+		msg.wszQuoteAuthor = GetGroupChatSender(hContact, q.szUserId);
+	else
+		msg.wszQuoteAuthor = GetName();
+
+	if (q.eventType == EVENTTYPE_FILE) {
+		DB::FILE_BLOB blob(q);
+		FileCheck chk = CheckFileName(blob.getName());
+		const wchar_t *pwszIcon = (chk.kind == FileKind::Image) ? L"\U0001F4F7 " : (chk.kind == FileKind::Audio) ? L"\U0001F3B5 " : L"\U0001F4C4 ";
+		msg.wszQuoteText = CMStringW(pwszIcon) + ((blob.getDescr() && *blob.getDescr()) ? blob.getDescr() : chk.wszDisplayName.c_str());
+	}
+	else {
+		ptrW wszText(q.getText());
+		msg.wszQuoteText = wszText ? wszText.get() : L"";
+		msg.wszQuoteText.Replace(L"\r\n", L"\n");
+		CMStringA szNested;
+		ParseThreemaQuote(msg.wszQuoteText, szNested);   // do not show quotes of quotes
+		msg.wszQuoteText.Trim();
+	}
+
+	if (msg.wszQuoteText.GetLength() > 300)
+		msg.wszQuoteText = msg.wszQuoteText.Left(300) + L"\x2026";
+}
+
+ChatMessage* ChatSession::FindOrLoadEvent(MEVENT hEvent, int iMaxLoad)
+{
+	int iLoaded = 0;
+	while (true) {
+		if (auto *p = FindEvent(hEvent))
+			return p;
+		if (iLoaded >= iMaxLoad || !HasMoreHistory())
+			return nullptr;
+		int n = LoadOlder(50);
+		if (n <= 0)
+			return nullptr;
+		iLoaded += n;
+	}
+}
+
 std::unique_ptr<ChatMessage> ChatSession::CreateFromEvent(MEVENT hEvent)
 {
 	DB::EventInfo dbei(hEvent);
@@ -181,6 +299,19 @@ std::unique_ptr<ChatMessage> ChatSession::CreateFromEvent(MEVENT hEvent)
 	}
 
 	msg->wszText.Replace(L"\r\n", L"\n");
+
+	// replies: the protocol either sets szReplyId or (Threema) puts a quote line into the text
+	if (!msg->bSystem && !msg->file) {
+		CMStringA szQuoteId;
+		if (ParseThreemaQuote(msg->wszText, szQuoteId))
+			msg->szQuoteId = szQuoteId;
+		else if (dbei.szReplyId && *dbei.szReplyId)
+			msg->szQuoteId = dbei.szReplyId;
+
+		if (!msg->szQuoteId.IsEmpty())
+			ResolveQuote(*msg, dbei.szModule);
+	}
+
 	msg->wszText.TrimRight();
 	msg->FindLinks();
 	return msg;

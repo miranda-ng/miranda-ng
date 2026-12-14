@@ -55,7 +55,9 @@ title bar need Windows 10, rounded window corners Windows 11.
 | Chat list (left) | Avatar (picture or initials on a coloured circle), name, time, preview of the last message, "typing…", unread counter, × on hover to close, middle click closes, right click = contact menu + "Close chat", search box filters by name |
 | Header | Avatar, name, status or "typing…"; buttons "History" (opens the history module) and "⋮" (contact menu); clicking the name opens the contact details |
 | Log | Bubbles with tail, grouping, day separators (Today/Yesterday/weekday/date), timestamp inside the bubble, ticks for pending 🕓 / sent ✓ / delivered ✓✓ / read ✓✓ (blue) / error, clickable links, colour emoji, background pattern, overlay scrollbar, smooth scrolling, "jump to bottom" button with counter of new messages, older messages are loaded when scrolling up, only the visible area is drawn |
-| Context menu | Copy, copy link, quote (via `Srmm_Quote`), send again on errors |
+| Text selection | Select text with the mouse inside one or across several bubbles (also captions), double click selects a word, Shift+click extends, Ctrl+C copies, Ctrl+A selects all loaded messages; dragging above/below the log scrolls |
+| Quotes / replies | Replies show the quoted message above the text (author + up to three lines). Recognised: Threema's `> quote #<id>` line and `DBEVENTINFO::szReplyId`; the id is looked up with `db_event_getById` (as stored, upper case, or as decimal number in both byte orders). A click on the quote jumps to the original message (older history is loaded if necessary) |
+| Context menu | Copy (the selection if there is one), copy link, quote (via `Srmm_Quote`), send again on errors |
 | Input | Rounded field, grows up to 6 lines, placeholder text, smiley button, send button, draft per chat (kept in the DB across restarts), typing notification to the protocol |
 | Smileys | Text smileys such as `:)`, `:-D`, `;)`, `<3` are replaced by emoji while typing; the smiley button opens an emoji picker (see below) |
 | Sending | Like TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s timeout |
@@ -73,7 +75,9 @@ title bar need Windows 10, rounded window corners Windows 11.
 | Ctrl+Tab / Ctrl+Shift+Tab | next / previous chat |
 | Ctrl+W | close chat |
 | PgUp / PgDn | scroll the log (also while typing) |
-| Ctrl+A | select all |
+| Ctrl+A | select all (input box), or all loaded messages when the log has the focus |
+| Ctrl+C | copy the selected text of the log (also from the input box if nothing is selected there) |
+| Esc (log) | clear the selection and go back to the input box |
 
 ## What was taken from TabSRMM
 
@@ -120,7 +124,9 @@ RichEdit controls for the log and the input box.
   with the mouse wheel. A click inserts the emoji at the cursor; the picker stays open for
   more emoji and closes with Esc, a click outside or the button.
 * Emoji are sent as plain Unicode characters, so every protocol and client can show them.
-  The log draws them in colour (Segoe UI Emoji). The emoji tables are generated with
+  The log draws them in colour (Segoe UI Emoji). In the input box the emoji are painted
+  in colour over the EDIT control (Direct2D DC render target, Windows 8.1+). The emoji
+  tables are generated with
   escapes (`\U0001F642`), because the projects are compiled without `/utf-8`.
 
 ## Files, images and audio
@@ -206,11 +212,12 @@ deliberately not caught.
    and appear once the protocol stores them. Not implemented yet: nick list, room
    topic/status events, author name above file messages.
 2. **Input box**: currently a standard EDIT control (not RichEdit) under a Direct2D
-   surface; it shows emoji only in black and white. A fully custom-drawn field needs TSF
+   surface; colour emoji are painted over it. A fully custom-drawn field needs TSF
    (Text Services Framework) for IME, undo and accessibility – a bigger effort, plan it as
    a separate stage.
-3. **Text selection in the log**: only whole messages can be copied via the context menu;
-   selecting with the mouse across several bubbles is missing.
+3. **Text selection in the log**: mouse only (no keyboard selection), quote boxes and
+   sender names are not part of the selection. **Replies** are only displayed; sending a
+   reply in the Threema format is not implemented yet.
 4. **Protocols without ACK** (`SMODE_NOACK` in TabSRMM, `PSS_MESSAGE` returning 0):
    behaviour to be clarified, currently the timeout applies.
 5. **SmileyAdd packs** (custom smiley images), emoji search and skin tones, **sending files** (drag & drop, paper clip),

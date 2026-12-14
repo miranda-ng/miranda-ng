@@ -80,6 +80,86 @@ CMStringW Emoji_ReplaceTrailing(const wchar_t *pwszText)
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
+// emoji sequences in plain text
+
+// BMP symbols that are shown as emoji by default (Unicode Emoji_Presentation)
+static bool IsBmpEmoji(uint32_t cp)
+{
+	static const uint16_t list[] = {
+		0x231A, 0x231B, 0x23E9, 0x23EA, 0x23EB, 0x23EC, 0x23F0, 0x23F3, 0x25FD, 0x25FE, 0x2614, 0x2615,
+		0x2648, 0x2649, 0x264A, 0x264B, 0x264C, 0x264D, 0x264E, 0x264F, 0x2650, 0x2651, 0x2652, 0x2653,
+		0x267F, 0x2693, 0x26A1, 0x26AA, 0x26AB, 0x26BD, 0x26BE, 0x26C4, 0x26C5, 0x26CE, 0x26D4, 0x26EA,
+		0x26F2, 0x26F3, 0x26F5, 0x26FA, 0x26FD, 0x2705, 0x270A, 0x270B, 0x2728, 0x274C, 0x274E, 0x2753,
+		0x2754, 0x2755, 0x2757, 0x2795, 0x2796, 0x2797, 0x27B0, 0x27BF, 0x2B1B, 0x2B1C, 0x2B50, 0x2B55
+	};
+	for (auto c : list)
+		if (c == cp)
+			return true;
+	return false;
+}
+
+static bool IsEmojiBase(uint32_t cp)
+{
+	return (cp >= 0x1F000 && cp <= 0x1FAFF) || IsBmpEmoji(cp);
+}
+
+static uint32_t CodePointAt(const wchar_t *p, int cch, int i, int &len)
+{
+	if (i >= cch) {
+		len = 0;
+		return 0;
+	}
+	wchar_t c = p[i];
+	if (IS_HIGH_SURROGATE(c) && i + 1 < cch && IS_LOW_SURROGATE(p[i + 1])) {
+		len = 2;
+		return 0x10000 + ((uint32_t)(c - 0xD800) << 10) + (p[i + 1] - 0xDC00);
+	}
+	len = 1;
+	return c;
+}
+
+int Emoji_ClusterLength(const wchar_t *p, int cch)
+{
+	int l1 = 0, l2 = 0;
+	uint32_t cp = CodePointAt(p, cch, 0, l1);
+	if (l1 == 0)
+		return 0;
+
+	uint32_t next = CodePointAt(p, cch, l1, l2);
+	if (!IsEmojiBase(cp)) {
+		// text style symbols (e.g. U+2764) become emoji with the variation selector 16
+		bool bSymbol = (cp >= 0x2000 && cp < 0x3300) || cp == 0xA9 || cp == 0xAE;
+		if (!bSymbol || next != 0xFE0F)
+			return 0;
+	}
+
+	// flags: two regional indicators
+	if (cp >= 0x1F1E6 && cp <= 0x1F1FF && next >= 0x1F1E6 && next <= 0x1F1FF)
+		return l1 + l2;
+
+	int i = l1;
+	while (true) {
+		next = CodePointAt(p, cch, i, l2);
+		if (l2 == 0)
+			break;
+		if (next == 0xFE0F || next == 0x20E3 || (next >= 0x1F3FB && next <= 0x1F3FF)) {
+			i += l2;
+			continue;
+		}
+		if (next == 0x200D) {
+			int l3 = 0;
+			uint32_t after = CodePointAt(p, cch, i + l2, l3);
+			if (l3 && (IsEmojiBase(after) || (after >= 0x2600 && after <= 0x27BF))) {
+				i += l2 + l3;
+				continue;
+			}
+		}
+		break;
+	}
+	return i;
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
 // recently used
 
 std::vector<CMStringW> Emoji_GetRecent()

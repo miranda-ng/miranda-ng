@@ -197,6 +197,8 @@ Die Audiodatei konnte nicht abgespielt werden (HRESULT 0x%08X).
 nicht gesendet
 [edited]
 bearbeitet
+[The original message is not in the loaded history.]
+Die ursprüngliche Nachricht ist nicht im geladenen Verlauf.
 [Select a chat on the left or double-click a contact in the contact list.]
 Wähle links einen Chat aus oder doppelklicke einen Kontakt in der Kontaktliste.
 [No messages yet. Say hello!]
@@ -215,6 +217,8 @@ Speichern unter …
 Dateinamen kopieren
 [Copy link]
 Link kopieren
+[Copy selection]
+Auswahl kopieren
 [Copy]
 Kopieren
 [Quote]
@@ -247,6 +251,10 @@ Foto
 Audio
 [You:]
 Du:
+[Original message not available]
+Ursprüngliche Nachricht nicht verfügbar
+[You]
+Du
 [The chat room is not available.]
 Der Chatraum ist nicht verfügbar.
 [The protocol of this contact cannot send messages.]
