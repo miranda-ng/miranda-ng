@@ -140,7 +140,13 @@ void StoreDelivered(MEVENT hEvent)
 	if (!dbei || !dbei.bSent || IsEventDelivered(dbei))
 		return;
 
-	DBVARIANT dbv = { DBVT_BYTE };
-	dbv.bVal = 1;
-	db_event_setJson(hEvent, JSON_DELIVERED, &dbv);
+	// db_event_setJson(hEvent, "dlv", &dbv) only works for events that are JSON already:
+	// Dbx_sqlite runs json_set() on the stored data, which fails for a plain text message
+	// ("SQLITE error 1") and for encrypted data. Like the core does for reactions, write the
+	// whole JSON blob instead - this converts a plain text event (body -> "b") and lets the
+	// database driver encrypt it if needed.
+	auto &json = dbei.setJson();
+	json << INT_PARAM(JSON_DELIVERED, 1);
+	dbei.flushJson();
+	db_event_setJson(hEvent, (const char *)dbei.pBlob);
 }
