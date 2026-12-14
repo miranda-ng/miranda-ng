@@ -40,3 +40,4 @@ langpacks/tool/VersionInfo.txt
 protocols/WhatsAppWeb/src/pmsg.pb.cc
 protocols/WhatsAppWeb/src/pmsg.pb.h
 
+/patches
