@@ -381,6 +381,18 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	/// Network ////////////////////////////////////////////////////////////////////////////
 
 	time_t m_lastRecvTime;
+
+	// offline catch-up: after <ib><offline_preview/></ib> the server delivers queued
+	// stanzas only in batches on request and holds everything else, live messages
+	// included, until the next <offline_batch/> request
+	// AI NOTICE: offline batch handling was created with AI assistance (Claude, Anthropic) - review before use.
+	std::atomic<bool> m_bOfflineCatchUp { false };
+	std::atomic<int> m_iOfflineStanzas { 0 };   // offline stanzas since the last request
+	std::atomic<uint64_t> m_iOfflineLastTick { 0 }; // GetTickCount64() of the last request or offline stanza
+
+	void RequestOfflineBatch();
+	void NoteOfflineStanza(const WANode &node);
+	void CheckOfflineCatchUp();
 	WebSocket<WhatsAppProto> *m_ws;
 	uint32_t m_waProtoBuild = 0;
 

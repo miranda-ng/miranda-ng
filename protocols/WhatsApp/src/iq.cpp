@@ -532,9 +532,63 @@ void WhatsAppProto::OnReceiveFailure(const WANode &node)
 
 void WhatsAppProto::OnReceiveInfo(const WANode &node)
 {
-	if (auto *pChild = node.getFirstChild())
-		if (pChild->title == "offline")
+	if (auto *pChild = node.getFirstChild()) {
+		if (pChild->title == "offline") {
+			// end marker of the offline catch-up
+			m_bOfflineCatchUp = false;
+			m_iOfflineStanzas = 0;
 			debugLogA("Processed %d offline events", pChild->getAttrInt("count"));
+		}
+		else if (pChild->title == "offline_preview") {
+			// the server holds all pending (and new) stanzas until we ask for them
+			debugLogA("Offline preview received, requesting offline messages");
+			m_bOfflineCatchUp = true;
+			RequestOfflineBatch();
+		}
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Offline catch-up (AI-assisted, see notice in proto.h)
+
+#define OFFLINE_BATCH_SIZE    100
+#define OFFLINE_BATCH_DELAY   500   // ms without offline stanzas before asking for the next batch
+#define OFFLINE_BATCH_RETRY 10000   // ms without any offline stanza before asking again
+
+void WhatsAppProto::RequestOfflineBatch()
+{
+	m_iOfflineStanzas = 0;
+	m_iOfflineLastTick = GetTickCount64();
+
+	WANode ib("ib");
+	ib.addChild("offline_batch")->addAttr("count", OFFLINE_BATCH_SIZE);
+	WSSendNode(ib);
+}
+
+// called by the network thread for every incoming node
+void WhatsAppProto::NoteOfflineStanza(const WANode &node)
+{
+	if (!m_bOfflineCatchUp || node.getAttr("offline") == nullptr)
+		return;
+
+	m_iOfflineLastTick = GetTickCount64();
+
+	// a full batch has arrived, the next one can be requested right away
+	if (++m_iOfflineStanzas >= OFFLINE_BATCH_SIZE)
+		RequestOfflineBatch();
+}
+
+// called every second by the keep-alive timer
+void WhatsAppProto::CheckOfflineCatchUp()
+{
+	if (!m_bOfflineCatchUp || m_ws == nullptr)
+		return;
+
+	uint64_t idle = GetTickCount64() - m_iOfflineLastTick;
+	if (m_iOfflineStanzas > 0 ? idle >= OFFLINE_BATCH_DELAY : idle >= OFFLINE_BATCH_RETRY) {
+		debugLogA("Requesting next offline batch (%d stanzas received since the last request)", m_iOfflineStanzas.load());
+		RequestOfflineBatch();
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////

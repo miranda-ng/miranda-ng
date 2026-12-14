@@ -97,11 +97,13 @@ void WebSocket<WhatsAppProto>::process(const uint8_t *pData, size_t cbDataLen)
 				pNode->print(szText);
 				p->debugLogA("Got binary node:\n%s", szText.c_str());
 
+				p->NoteOfflineStanza(*pNode);
+
 				auto pHandler = p->FindPersistentHandler(*pNode);
 				if (pHandler)
 					(p->*pHandler)(*pNode);
 				else
-					p->debugLogA("cannot handle incoming message");
+					p->debugLogA("cannot handle incoming node <%s type=%s>", pNode->title.c_str(), pNode->getAttr("type") ? pNode->getAttr("type") : "");
 
 				delete pNode;
 
@@ -206,6 +208,7 @@ void WhatsAppProto::OnLoggedIn()
 void WhatsAppProto::OnLoggedOut(void)
 {
 	m_impl.m_keepAlive.Stop();
+	m_bOfflineCatchUp = false;
 
 	debugLogA("WhatsAppProto::OnLoggedOut");
 	m_bTerminated = true;
@@ -243,6 +246,8 @@ void WhatsAppProto::SendKeepAlive()
 
 		m_lastRecvTime = now;
 	}
+
+	CheckOfflineCatchUp();
 
 	for (auto &it : m_arUsers) {
 		if (it->m_timer1 && now - it->m_timer1 > 600) {

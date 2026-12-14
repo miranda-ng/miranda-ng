@@ -14,6 +14,7 @@ Copyright © 2019-26 George Hazan
 #include <time.h>
 #include <windows.h>
 
+#include <atomic>
 #include <list>
 #include <map>
 #include <memory>
