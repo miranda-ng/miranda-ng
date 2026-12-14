@@ -56,13 +56,14 @@ title bar need Windows 10, rounded window corners Windows 11.
 | Header | Avatar, name, status or "typing…"; buttons "History" (opens the history module) and "⋮" (contact menu); clicking the name opens the contact details |
 | Log | Bubbles with tail, grouping, day separators (Today/Yesterday/weekday/date), timestamp inside the bubble, ticks for pending 🕓 / sent ✓ / delivered ✓✓ / read ✓✓ (blue) / error, clickable links, colour emoji, background pattern, overlay scrollbar, smooth scrolling, "jump to bottom" button with counter of new messages, older messages are loaded when scrolling up, only the visible area is drawn |
 | Context menu | Copy, copy link, quote (via `Srmm_Quote`), send again on errors |
-| Input | Rounded field, grows up to 6 lines, placeholder text, send button, draft per chat (kept in the DB across restarts), typing notification to the protocol |
+| Input | Rounded field, grows up to 6 lines, placeholder text, smiley button, send button, draft per chat (kept in the DB across restarts), typing notification to the protocol |
+| Smileys | Text smileys such as `:)`, `:-D`, `;)`, `<3` are replaced by emoji while typing; the smiley button opens an emoji picker (see below) |
 | Sending | Like TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s timeout |
 | Events | `ME_DB_EVENT_ADDED/EDITED/DELETED/DELIVERED`, `ME_PROTO_CONTACTISTYPING`, `ME_PROTO_ACK`, `RemoteRead` setting (read receipt), status changes, avatar changes – all forwarded to the UI thread with `PostMessage` |
 | No window open | Sound + flashing icon in the contact list (`Srmm_AddEvent`), opened via `MS_MSG_READMESSAGE`; optional automatic opening |
 | Metacontacts | Events of subcontacts are assigned to the metacontact |
 | Colour scheme | Light / dark / same as Windows (switches live with the system setting) |
-| Options | *Options → Message sessions → TabNG*: colour scheme, font size, seconds, Enter sends, open automatically, number of loaded messages |
+| Options | *Options → Message sessions → TabNG*: colour scheme, font size, seconds, Enter sends, open automatically, replace text smileys, number of loaded messages |
 
 ### Keyboard shortcuts
 
@@ -92,6 +93,7 @@ RichEdit controls for the log and the input box.
 | `src/filesec.*` | Security checks for files, virus scan, safe opening |
 | `src/media.*` | Background checks, image previews, audio duration, audio player |
 | `src/viewer.cpp` | Image viewer |
+| `src/emoji.*`, `src/emoji_data.h` | Text smiley replacement, emoji picker, emoji tables (generated) |
 | `src/chat.cpp` | Mandatory binding to the group chat API of the core |
 | `src/mainwnd.*` | Main window, layout, session management, event distribution |
 | `src/session.*` | Chat session: loading from the DB, sending/ACK, delivery state, draft, typing |
@@ -103,6 +105,23 @@ RichEdit controls for the log and the input box.
 | `src/theme.*` | Light/dark colour schemes, dark title bar |
 | `src/options.cpp` | Options page |
 | `src/utils.cpp` | Time/date formatting, initials, clipboard |
+
+## Smileys and emoji
+
+* **Text smileys** are replaced by Unicode emoji when the word ends, i.e. when a space,
+  line break or punctuation mark follows, and when sending: `:)` `:-)` → 🙂, `:(` → 🙁,
+  `:D` → 😃, `;)` → 😉, `:P` → 😛, `:O` → 😮, `:*` → 😘, `:'(` → 😢, `:|` → 😐, `:/` → 😕,
+  `>:(` → 😠, `O:)` → 😇, `B-)` → 😎, `^^` → 😊, `xD` → 😆, `<3` → ❤️, `</3` → 💔,
+  `(y)` → 👍 and a few more (table in `src/emoji_data.h`). Only whole words are replaced,
+  so URLs or `:Daniel` stay untouched; text pasted from the clipboard is not changed.
+  The replacement can be switched off in the options.
+* The **smiley button** left of the input field opens an emoji picker above it: tabs for
+  recently used, smileys, people, nature, food, activities, objects and symbols, scrolling
+  with the mouse wheel. A click inserts the emoji at the cursor; the picker stays open for
+  more emoji and closes with Esc, a click outside or the button.
+* Emoji are sent as plain Unicode characters, so every protocol and client can show them.
+  The log draws them in colour (Segoe UI Emoji). The emoji tables are generated with
+  escapes (`\U0001F642`), because the projects are compiled without `/utf-8`.
 
 ## Files, images and audio
 
@@ -187,13 +206,14 @@ deliberately not caught.
    and appear once the protocol stores them. Not implemented yet: nick list, room
    topic/status events, author name above file messages.
 2. **Input box**: currently a standard EDIT control (not RichEdit) under a Direct2D
-   surface. A fully custom-drawn field needs TSF (Text Services Framework) for IME, undo
-   and accessibility – a bigger effort, plan it as a separate stage.
+   surface; it shows emoji only in black and white. A fully custom-drawn field needs TSF
+   (Text Services Framework) for IME, undo and accessibility – a bigger effort, plan it as
+   a separate stage.
 3. **Text selection in the log**: only whole messages can be copied via the context menu;
    selecting with the mouse across several bubbles is missing.
 4. **Protocols without ACK** (`SMODE_NOACK` in TabSRMM, `PSS_MESSAGE` returning 0):
    behaviour to be clarified, currently the timeout applies.
-5. **SmileyAdd / emoji picker**, **sending files** (drag & drop, paper clip),
+5. **SmileyAdd packs** (custom smiley images), emoji search and skin tones, **sending files** (drag & drop, paper clip),
    **replies/reactions** (`szReplyId`, `ME_DB_EVENT_REACTION`), **editing/deleting** own
    messages, animated GIFs, video previews, helper process for decoding.
 6. **SRMM button bar** (`Srmm_GetNthButton`) and **status icons** of other plugins,

@@ -84,6 +84,7 @@ struct CMPlugin : public PLUGIN<CMPlugin>
 	CMOption<uint16_t> iHistoryCount;   // events loaded when a chat is opened
 	CMOption<uint16_t> iFontSize;       // point size of the log text
 	CMOption<uint16_t> iSidebarWidth;   // width of the chat list in DIP
+	CMOption<bool>     bEmojiReplace;   // replace text smileys like :) with emoji while typing
 
 	CMPlugin();
 
@@ -132,6 +133,7 @@ extern bool g_bD2DReady;        // false if Direct2D/DirectWrite could not be in
 #include "media.h"
 #include "session.h"
 #include "views.h"
+#include "emoji.h"
 #include "mainwnd.h"
 
 // chat.cpp

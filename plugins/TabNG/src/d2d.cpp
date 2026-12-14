@@ -122,6 +122,19 @@ com_ptr<IDWriteTextFormat> D2D::CreateFormat(float sizeDip, DWRITE_FONT_WEIGHT w
 	return fmt;
 }
 
+com_ptr<IDWriteTextFormat> D2D::CreateFormatFamily(const wchar_t *pwszFamily, float sizeDip)
+{
+	com_ptr<IDWriteTextFormat> fmt;
+	if (!g_dwrite)
+		return fmt;
+
+	HRESULT hr = g_dwrite->CreateTextFormat(pwszFamily, nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+		DWRITE_FONT_STRETCH_NORMAL, std::max(sizeDip, 1.0f), L"", fmt.put());
+	if (FAILED(hr))
+		ReportHResult("IDWriteFactory::CreateTextFormat", hr);
+	return fmt;
+}
+
 com_ptr<IDWriteTextLayout> D2D::CreateSingleLine(const wchar_t *text, IDWriteTextFormat *fmt, float maxWidth)
 {
 	com_ptr<IDWriteTextLayout> layout;

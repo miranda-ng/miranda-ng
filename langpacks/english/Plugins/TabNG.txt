@@ -15,6 +15,7 @@
 [Behaviour]
 [Enter sends the message (Shift+Enter inserts a new line)]
 [Open window automatically on incoming messages]
+[Replace text smileys like :) with emoji while typing]
 [Messages loaded when a chat is opened:]
 ;file \plugins\TabNG\src\chat.cpp
 [Message sessions]
@@ -28,6 +29,9 @@
 [typing...]
 [Close chat]
 ;file \plugins\TabNG\src\composer.cpp
+[The protocol of this contact cannot send files.]
+[The image cannot be sent while the contact or your account is offline.]
+[The image from the clipboard could not be saved.]
 [TabNG: the input field could not be created (error %u).]
 [Type a message]
 ;file \plugins\TabNG\src\d2d.cpp
@@ -36,6 +40,17 @@
 [TabNG: the window class could not be registered (error %u). The message window is disabled.]
 [TabNG: the window "%S" could not be created (error %u).]
 [This area could not be displayed because of an internal error. Click here to try again.]
+;file \plugins\TabNG\src\emoji.cpp
+[Recently used]
+[No recently used emoji yet]
+;file \plugins\TabNG\src\emoji_data.h
+[Smileys]
+[People]
+[Nature]
+[Food]
+[Activities]
+[Objects]
+[Symbols]
 ;file \plugins\TabNG\src\errors.cpp
 [TabNG error]
 [TabNG: %S failed (HRESULT 0x%08X). Some parts of the window may not be displayed.]
@@ -68,7 +83,6 @@
 [The folder could not be opened (HRESULT 0x%08X).]
 ;file \plugins\TabNG\src\main.cpp
 [&Message]
-[TabNG cannot display group chats yet.]
 [TabNG cannot open the message window because Direct2D/DirectWrite is not available on this system.]
 [TabNG: the main window class could not be registered (error %u).]
 [TabNG: the internal dispatcher window could not be created (error %u). Incoming messages cannot be displayed.]
@@ -120,6 +134,7 @@
 [Photo]
 [Audio]
 [You:]
+[The chat room is not available.]
 [The protocol of this contact cannot send messages.]
 [The message could not be converted to UTF-8.]
 [The protocol of this contact does not provide a send function.]

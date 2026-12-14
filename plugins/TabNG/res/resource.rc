@@ -13,7 +13,7 @@ LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
 /////////////////////////////////////////////////////////////////////////////
 // Options page
 
-IDD_OPTIONS DIALOGEX 0, 0, 310, 160
+IDD_OPTIONS DIALOGEX 0, 0, 310, 174
 STYLE DS_SETFONT | DS_FIXEDSYS | DS_CONTROL | WS_CHILD
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
@@ -25,12 +25,13 @@ BEGIN
     CONTROL         "",IDC_FONTSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,156,36,10,12
     CONTROL         "Show seconds in timestamps",IDC_SHOWSECONDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,52,280,10
 
-    GROUPBOX        "Behaviour",IDC_STATIC,4,70,302,72
+    GROUPBOX        "Behaviour",IDC_STATIC,4,70,302,86
     CONTROL         "Enter sends the message (Shift+Enter inserts a new line)",IDC_ENTERSENDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,84,288,10
     CONTROL         "Open window automatically on incoming messages",IDC_AUTOPOPUP,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,98,288,10
-    LTEXT           "Messages loaded when a chat is opened:",IDC_STATIC,12,116,150,10
-    EDITTEXT        IDC_HISTORYCOUNT,170,114,40,12,ES_NUMBER
-    CONTROL         "",IDC_HISTORYSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,210,114,10,12
+    CONTROL         "Replace text smileys like :) with emoji while typing",IDC_EMOJIREPLACE,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,112,288,10
+    LTEXT           "Messages loaded when a chat is opened:",IDC_STATIC,12,130,150,10
+    EDITTEXT        IDC_HISTORYCOUNT,170,128,40,12,ES_NUMBER
+    CONTROL         "",IDC_HISTORYSPIN,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS,210,128,10,12
 END
 
 #endif

@@ -9,7 +9,7 @@
 class COptionsDlg : public CDlgBase
 {
 	CCtrlCombo cmbTheme;
-	CCtrlCheck chkEnterSends, chkAutoPopup, chkShowSeconds;
+	CCtrlCheck chkEnterSends, chkAutoPopup, chkShowSeconds, chkEmojiReplace;
 	CCtrlSpin  spinHistory, spinFont;
 
 public:
@@ -19,12 +19,14 @@ public:
 		chkEnterSends(this, IDC_ENTERSENDS),
 		chkAutoPopup(this, IDC_AUTOPOPUP),
 		chkShowSeconds(this, IDC_SHOWSECONDS),
+		chkEmojiReplace(this, IDC_EMOJIREPLACE),
 		spinHistory(this, IDC_HISTORYSPIN, 1000, 10),
 		spinFont(this, IDC_FONTSPIN, 24, 8)
 	{
 		CreateLink(chkEnterSends, g_plugin.bEnterSends);
 		CreateLink(chkAutoPopup, g_plugin.bAutoPopup);
 		CreateLink(chkShowSeconds, g_plugin.bShowSeconds);
+		CreateLink(chkEmojiReplace, g_plugin.bEmojiReplace);
 		CreateLink(spinHistory, g_plugin.iHistoryCount);
 		CreateLink(spinFont, g_plugin.iFontSize);
 	}

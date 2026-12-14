@@ -39,6 +39,7 @@
     <ClCompile Include="src\chatlist.cpp" />
     <ClCompile Include="src\composer.cpp" />
     <ClCompile Include="src\d2d.cpp" />
+    <ClCompile Include="src\emoji.cpp" />
     <ClCompile Include="src\errors.cpp" />
     <ClCompile Include="src\filesec.cpp" />
     <ClCompile Include="src\header.cpp" />
@@ -55,6 +56,8 @@
     <ClCompile Include="src\utils.cpp" />
     <ClCompile Include="src\viewer.cpp" />
     <ClInclude Include="src\d2d.h" />
+    <ClInclude Include="src\emoji.h" />
+    <ClInclude Include="src\emoji_data.h" />
     <ClInclude Include="src\errors.h" />
     <ClInclude Include="src\filesec.h" />
     <ClInclude Include="src\mainwnd.h" />

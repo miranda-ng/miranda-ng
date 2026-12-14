@@ -56,13 +56,14 @@ Titelleiste ab Windows 10, abgerundete Fensterecken ab Windows 11.
 | Kopfzeile | Avatar, Name, Status bzw. „schreibt …“; Knöpfe „Verlauf“ (öffnet das Verlaufsmodul) und „⋮“ (Kontaktmenü); Klick auf den Namen öffnet die Kontaktinformationen |
 | Verlauf | Sprechblasen mit Zipfel, Gruppierung, Datumstrenner (Heute/Gestern/Wochentag/Datum), Zeitstempel in der Blase, Haken für ausstehend 🕓 / gesendet ✓ / zugestellt ✓✓ / gelesen ✓✓ (blau) / Fehler, anklickbare Links, farbige Emoji, Hintergrundmuster, Overlay-Scrollbalken, weiches Scrollen, Knopf „nach unten“ mit Zähler neuer Nachrichten, ältere Nachrichten werden beim Hochscrollen nachgeladen, nur der sichtbare Bereich wird gezeichnet |
 | Kontextmenü | Kopieren, Link kopieren, Zitieren (über `Srmm_Quote`), Erneut senden bei Fehlern |
-| Eingabe | Abgerundetes Feld, wächst bis 6 Zeilen, Platzhaltertext, Sende-Knopf, Entwurf je Chat (auch über Neustarts in der DB), Tipp-Benachrichtigung an das Protokoll |
+| Eingabe | Abgerundetes Feld, wächst bis 6 Zeilen, Platzhaltertext, Smiley-Knopf, Sende-Knopf, Entwurf je Chat (auch über Neustarts in der DB), Tipp-Benachrichtigung an das Protokoll |
+| Smileys | Text-Smileys wie `:)`, `:-D`, `;)`, `<3` werden beim Tippen durch Emoji ersetzt; der Smiley-Knopf öffnet eine Emoji-Auswahl (siehe unten) |
 | Senden | Wie TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s Zeitüberschreitung |
 | Ereignisse | `ME_DB_EVENT_ADDED/EDITED/DELETED/DELIVERED`, `ME_PROTO_CONTACTISTYPING`, `ME_PROTO_ACK`, `RemoteRead`-Einstellung (Lesebestätigung), Statuswechsel, Avatarwechsel – alle per `PostMessage` in den UI-Thread |
 | Ohne offenes Fenster | Ton + blinkendes Symbol in der Kontaktliste (`Srmm_AddEvent`), Öffnen über `MS_MSG_READMESSAGE`; optional automatisches Öffnen |
 | Metakontakte | Ereignisse von Unterkontakten werden dem Metakontakt zugeordnet |
 | Farbschema | Hell / Dunkel / wie Windows (wechselt live mit der Systemeinstellung) |
-| Optionen | *Optionen → Nachrichtensitzungen → TabNG*: Farbschema, Schriftgröße, Sekunden, Eingabetaste sendet, automatisch öffnen, Anzahl geladener Nachrichten |
+| Optionen | *Optionen → Nachrichtensitzungen → TabNG*: Farbschema, Schriftgröße, Sekunden, Eingabetaste sendet, automatisch öffnen, Text-Smileys ersetzen, Anzahl geladener Nachrichten |
 
 ### Tastenkürzel
 
@@ -92,6 +93,7 @@ RichEdit-Steuerelemente für Verlauf und Eingabe voraussetzt.
 | `src/filesec.*` | Sicherheitsprüfung von Dateien, Virenscan, sicheres Öffnen |
 | `src/media.*` | Hintergrundprüfung, Bildvorschau, Audiodauer, Audioplayer |
 | `src/viewer.cpp` | Bildbetrachter |
+| `src/emoji.*`, `src/emoji_data.h` | Ersetzen von Text-Smileys, Emoji-Auswahl, Emoji-Tabellen (generiert) |
 | `src/chat.cpp` | Pflichtanbindung an die Gruppenchat-API des Kerns |
 | `src/mainwnd.*` | Hauptfenster, Layout, Sitzungsverwaltung, Ereignisverteilung |
 | `src/session.*` | Chat-Sitzung: Laden aus der DB, Senden/ACK, Zustellstatus, Entwurf, Tippen |
@@ -103,6 +105,24 @@ RichEdit-Steuerelemente für Verlauf und Eingabe voraussetzt.
 | `src/theme.*` | Farbschemata hell/dunkel, dunkle Titelleiste |
 | `src/options.cpp` | Optionsseite |
 | `src/utils.cpp` | Zeit-/Datumsformatierung, Initialen, Zwischenablage |
+
+## Smileys und Emoji
+
+* **Text-Smileys** werden durch Unicode-Emoji ersetzt, sobald das Wort zu Ende ist, also
+  wenn ein Leerzeichen, Zeilenumbruch oder Satzzeichen folgt, und beim Senden: `:)` `:-)` → 🙂,
+  `:(` → 🙁, `:D` → 😃, `;)` → 😉, `:P` → 😛, `:O` → 😮, `:*` → 😘, `:'(` → 😢, `:|` → 😐,
+  `:/` → 😕, `>:(` → 😠, `O:)` → 😇, `B-)` → 😎, `^^` → 😊, `xD` → 😆, `<3` → ❤️, `</3` → 💔,
+  `(y)` → 👍 und einige mehr (Tabelle in `src/emoji_data.h`). Ersetzt werden nur ganze
+  Wörter, URLs oder `:Daniel` bleiben also unverändert; eingefügter Text aus der
+  Zwischenablage wird nicht verändert. Die Ersetzung lässt sich in den Optionen abschalten.
+* Der **Smiley-Knopf** links neben dem Eingabefeld öffnet darüber eine Emoji-Auswahl:
+  Reiter für zuletzt verwendet, Smileys, Personen, Natur, Essen & Trinken, Aktivitäten,
+  Gegenstände und Symbole, Blättern mit dem Mausrad. Ein Klick fügt das Emoji an der
+  Cursorposition ein; die Auswahl bleibt für weitere Emoji offen und schließt mit Esc,
+  einem Klick daneben oder dem Knopf.
+* Emoji werden als normale Unicode-Zeichen gesendet, jedes Protokoll und jeder Client kann
+  sie also anzeigen. Der Verlauf zeigt sie farbig (Segoe UI Emoji). Die Emoji-Tabellen sind
+  mit Escapes (`\U0001F642`) generiert, weil die Projekte ohne `/utf-8` übersetzt werden.
 
 ## Dateien, Bilder und Audio
 
@@ -189,13 +209,13 @@ Stapelüberläufe und Haltepunkte werden bewusst nicht abgefangen.
    die Nachricht erscheint, sobald das Protokoll sie speichert. Noch nicht umgesetzt:
    Teilnehmerliste, Thema-/Statusereignisse des Raums, Absendername über Dateinachrichten.
 2. **Eingabefeld**: Derzeit ein Standard-EDIT-Steuerelement (kein RichEdit) unter einer
-   Direct2D-Oberfläche. Ein vollständig selbstgezeichnetes Feld braucht TSF (Text Services
+   Direct2D-Oberfläche; es zeigt Emoji nur schwarz-weiß. Ein vollständig selbstgezeichnetes Feld braucht TSF (Text Services
    Framework) für IME, Undo, Barrierefreiheit – größerer Aufwand, als eigene Stufe planen.
 3. **Textauswahl im Verlauf**: Nur Kopieren ganzer Nachrichten per Kontextmenü; Markieren
    mit der Maus über mehrere Blasen fehlt.
 4. **Protokolle ohne ACK** (`SMODE_NOACK` in TabSRMM, Rückgabe 0 von `PSS_MESSAGE`):
    Verhalten klären, aktuell greift die Zeitüberschreitung.
-5. **SmileyAdd / Emoji-Auswahl**, **Dateien senden** (Drag & Drop, Büroklammer),
+5. **SmileyAdd-Pakete** (eigene Smiley-Bilder), Emoji-Suche und Hautfarben, **Dateien senden** (Drag & Drop, Büroklammer),
    **Antworten/Reaktionen** (`szReplyId`, `ME_DB_EVENT_REACTION`), **Bearbeiten/Löschen**
    eigener Nachrichten, animierte GIFs, Video-Vorschau, Hilfsprozess für das Dekodieren.
 6. **SRMM-Knopfleiste** (`Srmm_GetNthButton`) und **Statussymbole** anderer Plugins,
