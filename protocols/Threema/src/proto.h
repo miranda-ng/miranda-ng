@@ -135,6 +135,7 @@ class CThreemaProto : public PROTO<CThreemaProto>
 
 	// Messages
 	void AddIncomingMessage(const JSONNode &root, bool bSent);
+	void ProcessReceipt(const char *pszMsgId, bool bRead);
 	TOwnMessage* FindOwnMessage(uint64_t id);
 
 	// Files

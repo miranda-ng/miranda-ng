@@ -53,6 +53,9 @@ Implemented:
 - Send photos and other files (1:1, max. 100 MB) via Miranda's file transfer / drag & drop; images
   are sent as media with a JPEG thumbnail (max. 512 px) and their dimensions, the description is
   sent as caption
+- Delivery and read receipts of the other side for own messages (`db_event_delivered()` and the
+  contact setting `RemoteRead`, shown as grey / blue double ticks e.g. by TabNG); read receipts
+  sent by another own device mark the incoming message as read
 - Typing indicator (incoming), add a contact by Threema ID (directory lookup + sync)
 - Automatic reconnect
 
