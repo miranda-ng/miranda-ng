@@ -546,9 +546,90 @@ void WhatsAppProto::GetMessageContent(
 	}
 }
 
-CMStringA WhatsAppProto::GetMessageText(const Wa__Message *pMessage)
+/////////////////////////////////////////////////////////////////////////////////////////
+// replies: every message type may carry a ContextInfo with the quoted message
+
+static const Wa__ContextInfo* GetContextInfo(const Wa__Message *pMessage)
 {
-	CMStringA szMessageText;
+	if (pMessage == nullptr)
+		return nullptr;
+
+	if (pMessage->extendedtextmessage) return pMessage->extendedtextmessage->contextinfo;
+	if (pMessage->imagemessage)        return pMessage->imagemessage->contextinfo;
+	if (pMessage->videomessage)        return pMessage->videomessage->contextinfo;
+	if (pMessage->audiomessage)        return pMessage->audiomessage->contextinfo;
+	if (pMessage->documentmessage)     return pMessage->documentmessage->contextinfo;
+	if (pMessage->stickermessage)      return pMessage->stickermessage->contextinfo;
+	if (pMessage->locationmessage)     return pMessage->locationmessage->contextinfo;
+	if (pMessage->contactmessage)      return pMessage->contactmessage->contextinfo;
+	return nullptr;
+}
+
+// short text for a quoted message; never downloads anything
+static CMStringA GetQuotePreview(const Wa__Message *pQuoted, int iDepth = 0)
+{
+	if (pQuoted == nullptr || iDepth > 3)
+		return CMStringA();
+
+	// wrappers (disappearing messages, view once, documents with caption)
+	for (auto *pWrap : { pQuoted->ephemeralmessage, pQuoted->viewoncemessage, pQuoted->documentwithcaptionmessage })
+		if (pWrap && pWrap->message)
+			return GetQuotePreview(pWrap->message, iDepth + 1);
+
+	if (mir_strlen(pQuoted->conversation))
+		return pQuoted->conversation;
+
+	if (auto *p = pQuoted->extendedtextmessage)
+		if (mir_strlen(p->text))
+			return p->text;
+
+	auto withCaption = [](const char *pszWhat, const char *pszCaption) {
+		CMStringA ret(FORMAT, "[%s]", TranslateU(pszWhat));
+		if (mir_strlen(pszCaption))
+			ret.AppendFormat(" %s", pszCaption);
+		return ret;
+	};
+
+	if (auto *p = pQuoted->imagemessage)
+		return withCaption(LPGEN("Photo"), p->caption);
+	if (auto *p = pQuoted->videomessage)
+		return withCaption(LPGEN("Video"), p->caption);
+	if (auto *p = pQuoted->audiomessage)
+		return withCaption(p->ptt ? LPGEN("Voice message") : LPGEN("Audio"), nullptr);
+	if (auto *p = pQuoted->documentmessage)
+		return withCaption(LPGEN("Document"), mir_strlen(p->filename) ? p->filename : p->title);
+	if (pQuoted->stickermessage)
+		return withCaption(LPGEN("Sticker"), nullptr);
+	if (auto *p = pQuoted->locationmessage)
+		return withCaption(LPGEN("Location"), mir_strlen(p->name) ? p->name : p->address);
+	if (auto *p = pQuoted->contactmessage)
+		return withCaption(LPGEN("Contact"), p->displayname);
+
+	return CMStringA();
+}
+
+// pszReplyId receives the id of the quoted message if that message is in the database;
+// then the message window shows the quote (DBEVENTINFO::szReplyId) and it is not copied
+// into the text. Otherwise the quote is added as "> " lines in front of the text.
+CMStringA WhatsAppProto::GetMessageText(const Wa__Message *pMessage, CMStringA *pszReplyId)
+{
+	CMStringA szMessageText, szQuote;
+
+	if (auto *pCtx = GetContextInfo(pMessage)) {
+		if (pCtx->quotedmessage) {
+			if (pszReplyId && mir_strlen(pCtx->stanzaid) && db_event_getById(m_szModuleName, pCtx->stanzaid))
+				*pszReplyId = pCtx->stanzaid;
+			else {
+				CMStringA szPreview(GetQuotePreview(pCtx->quotedmessage));
+				szPreview.Trim();
+				if (!szPreview.IsEmpty()) {
+					szPreview.Replace("\r\n", "\n");
+					szPreview.Replace("\n", "\n> ");
+					szQuote.Format("> %s\n\n", szPreview.c_str());
+				}
+			}
+		}
+	}
 
 	if (pMessage) {
 		if (auto *pExt = pMessage->extendedtextmessage) {
@@ -560,9 +641,6 @@ CMStringA WhatsAppProto::GetMessageText(const Wa__Message *pMessage)
 					szMessageText.Append("[/b]");
 				szMessageText.Append("\n");
 			}
-
-			if (pExt->contextinfo && pExt->contextinfo->quotedmessage)
-				szMessageText.AppendFormat("> %s\n\n", pExt->contextinfo->quotedmessage->conversation);
 
 			if (pExt->text)
 				szMessageText.Append(pExt->text);
@@ -580,6 +658,8 @@ CMStringA WhatsAppProto::GetMessageText(const Wa__Message *pMessage)
 			szMessageText = pMessage->conversation;
 	}
 
+	if (!szMessageText.IsEmpty() && !szQuote.IsEmpty())
+		szMessageText.Insert(0, szQuote);
 	return szMessageText;
 }
 

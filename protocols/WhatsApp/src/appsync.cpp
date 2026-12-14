@@ -271,7 +271,8 @@ void WhatsAppProto::ProcessHistorySync(const Wa__HistorySync *pSync)
 					continue;
 				}
 
-				CMStringA szMessageText(GetMessageText(pMessage->message->message));
+				CMStringA szReplyId;
+				CMStringA szMessageText(GetMessageText(pMessage->message->message, &szReplyId));
 				if (!szMessageText.IsEmpty()) {
 					auto *key = pMessage->message->key;
 
@@ -279,6 +280,8 @@ void WhatsAppProto::ProcessHistorySync(const Wa__HistorySync *pSync)
 					dbei.iTimestamp = pMessage->message->messagetimestamp;
 					dbei.pBlob = szMessageText.GetBuffer();
 					dbei.szId = key->id;
+					if (!szReplyId.IsEmpty())
+						dbei.szReplyId = szReplyId;
 					dbei.flags = DBEF_READ;
 					if (key->fromme)
 						dbei.flags |= DBEF_SENT;
