@@ -336,6 +336,18 @@ BEGIN
     CONTROL         "To default status icons",IDC_TODEFICON,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,8,148,123,12
 END
 
+IDD_OPT_DARKMODE DIALOGEX 0, 0, 313, 235
+STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
+EXSTYLE WS_EX_CONTROLPARENT
+FONT 8, "MS Shell Dlg", 0, 0, 0x1
+BEGIN
+    GROUPBOX        "Dark theme mode",IDC_STATIC12,8,2,298,58
+    CONTROL         "Always dark ",IDC_DARK_ENABLED,"Button",BS_AUTORADIOBUTTON,21,16,275,10
+    CONTROL         "Always light",IDC_DARK_DISABLED,"Button",BS_AUTORADIOBUTTON,21,30,275,10
+    CONTROL         "Disabled (native OS drawing)",IDC_DARK_NATIVE,"Button",BS_AUTORADIOBUTTON,21,44,275,10
+    CTEXT           "Please restart Miranda NG for your changes to take effect.",IDC_RESTART,6,64,300,8,NOT WS_VISIBLE
+END
+
 IDD_OPT_NETLIB DIALOGEX 0, 0, 313, 235
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 EXSTYLE WS_EX_CONTROLPARENT
@@ -1299,6 +1311,10 @@ BEGIN
         BOTTOMMARGIN, 193
     END
 
+    IDD_OPT_DARKMODE, DIALOG
+    BEGIN
+    END
+
     IDD_OPT_NETLIB, DIALOG
     BEGIN
     END
@@ -1523,8 +1539,6 @@ IDI_DND                 ICON                    "status_DND.ico"
 IDI_FREE4CHAT           ICON                    "status_free4chat.ico"
 
 IDI_INVISIBLE           ICON                    "status_invisible.ico"
-
-IDI_ONTHEPHONE          ICON                    "status_on_the_phone.ico"
 
 IDI_OUTTOLUNCH          ICON                    "status_out2lunch.ico"
 
@@ -1812,6 +1826,11 @@ BEGIN
 END
 
 IDD_OPT_CLIST AFX_DIALOG_LAYOUT
+BEGIN
+    0
+END
+
+IDD_OPT_DARKMODE AFX_DIALOG_LAYOUT
 BEGIN
     0
 END

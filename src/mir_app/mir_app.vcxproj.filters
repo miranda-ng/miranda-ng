@@ -431,6 +431,9 @@
     <ClCompile Include="src\clc.cpp">
       <Filter>Source Files\Contact list</Filter>
     </ClCompile>
+    <ClCompile Include="src\darkmode.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\filter.h">

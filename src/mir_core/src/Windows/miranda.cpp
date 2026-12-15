@@ -290,10 +290,6 @@ MIR_CORE_DLL(void) BeginMessageLoop()
 		bufferedPaintInit();
 
 	OleInitialize(nullptr);
-
-	dmlib::initDarkMode();
-	dmlib::setDarkModeConfigEx(Skin::iDarkMode);
-	dmlib::setDefaultColors(true);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -329,6 +325,10 @@ MIR_CORE_DLL(void) EnterMessageLoop()
 	mir_forkthread(compactHeapsThread);
 	dwEventTime = GetTickCount();
 	uint32_t myPid = GetCurrentProcessId();
+
+	dmlib::initDarkMode();
+	dmlib::setDarkModeConfigEx(Skin::iDarkMode);
+	dmlib::setDefaultColors(true);
 
 	bool messageloop = true;
 	while (messageloop) {
