@@ -1,0 +1,31 @@
+#muuid {b3d27a51-8e4c-4f09-a6d2-5c1e93f07b48}
+;============================================================
+;  File: Odnoklassniki.dll
+;  Plugin: Odnoklassniki protocol
+;  Version: 0.1.0.1
+;  Authors: Miranda NG team
+;============================================================
+[Odnoklassniki (OK.ru) protocol support for Miranda NG.]
+;file \protocols\Odnoklassniki\res\resource.rc
+[Login (e-mail, phone or user name):]
+[Password:]
+[Your OK friends appear as contacts. Existing group chats open as chat rooms.]
+[Account]
+[Connection]
+[Check for new messages every (seconds):]
+;file \protocols\Odnoklassniki\src\chats.cpp
+[Group chat]
+[Participants]
+[Me]
+;file \protocols\Odnoklassniki\src\files.cpp
+[Odnoklassniki accepts only images: JPG, PNG, GIF, BMP or WEBP.]
+;file \protocols\Odnoklassniki\src\main.cpp
+[Protocol icon]
+;file \protocols\Odnoklassniki\src\options.cpp
+[Network]
+;file \protocols\Odnoklassniki\src\poll.cpp
+[Odnoklassniki asks to confirm this login (captcha or a code) on its web page.\n\nOpen the page in the browser now? Go online again once it is confirmed.\n\n%S]
+;file \protocols\Odnoklassniki\src\proto.cpp
+[User ID]
+[The message was not sent: %S]
+[You are offline]
