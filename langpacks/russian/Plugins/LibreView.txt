@@ -91,7 +91,6 @@ LibreView
 динамика неизвестна
 [sensor expired]
 истёк срок службы датчика
-
 [warming up]
 
 ;file \protocols\LibreView\src\userinfo.cpp

@@ -1,0 +1,42 @@
+#muuid {6e5c1f2a-4b7d-4e39-9a0c-3d8b2f71c5e4}
+;============================================================
+;  File: KICQ.dll
+;  Plugin: KICQ protocol
+;  Version: 0.1.0.1
+;  Authors: Miranda NG team
+;============================================================
+[ICQ (OSCAR) protocol support for Miranda NG.]
+
+;file \protocols\KICQ\res\resource.rc
+[UIN:]
+Номер:
+[Password:]
+Пароль:
+[Server:]
+Сервер:
+[Port:]
+Порт:
+[Default group:]
+Группа:
+[Only the first 8 characters of the password are used by the ICQ login of this server.]
+
+[Account]
+Учётная запись
+[Connection]
+Подключение
+;file \protocols\KICQ\src\main.cpp
+[Protocol icon]
+Значок протокола
+;file \protocols\KICQ\src\options.cpp
+[Network]
+Сеть
+;file \protocols\KICQ\src\proto.cpp
+[UIN]
+Номер
+[You are offline]
+
+[Please authorize me]
+
+;file \protocols\KICQ\src\server.cpp
+[The server refused the message (error %d)]
+

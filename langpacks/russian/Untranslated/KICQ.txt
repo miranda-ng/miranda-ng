@@ -1,0 +1,5 @@
+[ICQ (OSCAR) protocol support for Miranda NG.]
+[Only the first 8 characters of the password are used by the ICQ login of this server.]
+[You are offline]
+[Please authorize me]
+[The server refused the message (error %d)]
