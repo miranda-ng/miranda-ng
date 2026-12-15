@@ -445,7 +445,7 @@ private:
 	static void TSAPI AeroEffectCallback_Solid(const HDC hdc, const RECT *rc, int iEffectArea);
 };
 
-extern CSkin *Skin;
+extern CSkin *g_pSkin;
 
 /*
 * data structs

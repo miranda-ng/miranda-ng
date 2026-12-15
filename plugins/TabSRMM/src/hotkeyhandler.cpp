@@ -290,7 +290,7 @@ LONG_PTR CALLBACK HotkeyHandlerDlgProc(HWND hwndDlg, UINT msg, WPARAM wParam, LP
 	// tabs and buttons to match the new desktop color theme.
 	case WM_DWMCOLORIZATIONCOLORCHANGED:
 		M.getAeroState();
-		Skin->setupAeroSkins();
+		g_pSkin->setupAeroSkins();
 		CSkin::initAeroEffect();
 		break;
 
@@ -298,7 +298,7 @@ LONG_PTR CALLBACK HotkeyHandlerDlgProc(HWND hwndDlg, UINT msg, WPARAM wParam, LP
 		// classic Windows theme
 	case WM_THEMECHANGED:
 		M.getAeroState();
-		Skin->setupTabCloseBitmap();
+		g_pSkin->setupTabCloseBitmap();
 		CSkin::initAeroEffect();
 		PluginConfig.m_ncm.cbSize = sizeof(NONCLIENTMETRICS);
 		SystemParametersInfo(SPI_GETNONCLIENTMETRICS, sizeof(NONCLIENTMETRICS), &PluginConfig.m_ncm, 0);

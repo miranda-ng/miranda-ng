@@ -36,7 +36,7 @@ static SKINDESC my_default_skin[] = {
 	IDR_SKIN_LOGO, L"unknown.png"
 };
 
-CSkin* Skin = nullptr;
+CSkin* g_pSkin = nullptr;
 
 
 static void __inline gradientVertical(UCHAR *ubRedFinal, UCHAR *ubGreenFinal, UCHAR *ubBlueFinal,
@@ -640,7 +640,7 @@ void __fastcall CImageItem::Render(const HDC hdc, const RECT *rc, bool fIgnoreGl
 	uint8_t l = m_bLeft, r = m_bRight, t = m_bTop, b = m_bBottom;
 	LONG width = rc->right - rc->left;
 	LONG height = rc->bottom - rc->top;
-	BOOL isGlyph = ((m_dwFlags & IMAGE_GLYPH) && Skin->haveGlyphItem());
+	BOOL isGlyph = ((m_dwFlags & IMAGE_GLYPH) && g_pSkin->haveGlyphItem());
 	BOOL fCleanUp = TRUE;
 	HDC hdcSrc = nullptr;
 	HBITMAP hbmOld = nullptr;
@@ -649,13 +649,13 @@ void __fastcall CImageItem::Render(const HDC hdc, const RECT *rc, bool fIgnoreGl
 
 	if (m_hdc == nullptr) {
 		hdcSrc = CreateCompatibleDC(hdc);
-		hbmOld = (HBITMAP)SelectObject(hdcSrc, isGlyph ? Skin->getGlyphItem()->getHbm() : m_hbm);
+		hbmOld = (HBITMAP)SelectObject(hdcSrc, isGlyph ? g_pSkin->getGlyphItem()->getHbm() : m_hbm);
 	}
 	else {
 		if (fIgnoreGlyph)
 			hdcSrc = m_hdc;
 		else
-			hdcSrc = isGlyph ? Skin->getGlyphItem()->getDC() : m_hdc;
+			hdcSrc = isGlyph ? g_pSkin->getGlyphItem()->getDC() : m_hdc;
 		fCleanUp = FALSE;
 	}
 

@@ -250,8 +250,8 @@ public:
 
 	void onClick_Reload(CCtrlButton *)
 	{
-		Skin->setFileName();
-		Skin->Load();
+		g_pSkin->setFileName();
+		g_pSkin->Load();
 		UpdateControls();
 	}
 
@@ -306,7 +306,7 @@ public:
 		}
 		else if (lr == 0) {		// selected the <no skin> entry
 			db_unset(0, SRMSGMOD_T, "ContainerSkin");
-			Skin->Unload();
+			g_pSkin->Unload();
 			UpdateControls();
 		}
 	}

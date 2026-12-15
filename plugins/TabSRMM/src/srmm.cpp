@@ -134,10 +134,10 @@ int CMPlugin::Unload()
 	FreeLogFonts();
 	Chat_Unload();
 	int iRet = SplitmsgShutdown();
-	Skin->setupTabCloseBitmap(true);
-	Skin->UnloadAeroTabs();
+	g_pSkin->setupTabCloseBitmap(true);
+	g_pSkin->UnloadAeroTabs();
 	SendLater::shutDown();
-	delete Skin;
+	delete g_pSkin;
 	delete sendQueue;
 	return iRet;
 }
