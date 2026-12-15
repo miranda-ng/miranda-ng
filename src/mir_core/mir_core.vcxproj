@@ -144,6 +144,16 @@
     <ClCompile Include="src\Windows\CTimer.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\Darkmodelib.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibColor.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibDpi.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibHook.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibIni.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibPaintHelper.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibSubclass.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibSubclassControl.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibSubclassWindow.cpp" />
+    <ClCompile Include="src\Windows\DarkMode\DmlibWinApi.cpp" />
     <ClCompile Include="src\Windows\fileutil.cpp">
       <PrecompiledHeaderFile>../stdafx.h</PrecompiledHeaderFile>
     </ClCompile>
@@ -198,6 +208,22 @@
     <ClInclude Include="src\miranda.h" />
     <ClInclude Include="src\stdafx.h" />
     <ClInclude Include="src\tinyxml2.h" />
+    <ClInclude Include="src\Windows\DarkMode\Darkmodelib.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibColor.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibDpi.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibGlyph.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibHook.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibIni.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibPaintHelper.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibSubclass.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibSubclassControl.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibSubclassWindow.h" />
+    <ClInclude Include="src\Windows\DarkMode\DmlibWinApi.h" />
+    <ClInclude Include="src\Windows\DarkMode\IatHook.h" />
+    <ClInclude Include="src\Windows\DarkMode\MemoryHelper.h" />
+    <ClInclude Include="src\Windows\DarkMode\MemoryHelperDef.h" />
+    <ClInclude Include="src\Windows\DarkMode\ModuleHelper.h" />
+    <ClInclude Include="src\Windows\DarkMode\UAHMenuBar.h" />
     <ClInclude Include="src\Windows\miranda.h" />
     <ClInclude Include="src\Windows\diatheme.h" />
   </ItemGroup>

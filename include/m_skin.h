@@ -144,4 +144,16 @@ EXTERN_C MIR_APP_DLL(int) Skin_PlaySoundFile(const wchar_t *pwszFileName, int sp
 
 #define ME_SKIN_PLAYINGSOUND "Skin/Sounds/Playing"
 
+/////////////////////////////////////////////////////////////////////////////////////////
+// Dark skin mode
+
+#ifdef __M_GUI_H
+
+namespace Skin
+{
+	extern MIR_CORE_EXPORT CMOption<uint8_t> iDarkMode;
+};
+
+#endif
+
 #endif //M_SKIN_H__

@@ -257,6 +257,11 @@ INT_PTR CDlgBase::DlgProc(UINT msg, WPARAM wParam, LPARAM lParam)
 		if (!OnInitDialog())
 			return FALSE;
 
+		dmlib::setColorizeTitleBarConfig(true);
+		dmlib::setDarkWndNotifySafe(m_hwnd);
+		dmlib::setWindowEraseBgSubclass(m_hwnd);
+		dmlib::setWindowMenuBarSubclass(m_hwnd);
+
 		for (auto &it : m_controls)
 			if (it->m_bNotifiable)
 				it->OnChange(it);

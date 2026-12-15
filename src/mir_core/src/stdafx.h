@@ -27,6 +27,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define INCL_WINSOCK_API_TYPEDEFS 1
 
 #ifdef _MSC_VER
+	#define WINVER 0x0605
+
 	#include <winsock2.h>
 	#include <ws2tcpip.h>
 	#include <windows.h>
@@ -45,6 +47,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 	#include <map>
 
+	#include "Windows/DarkMode/Darkmodelib.h"
+
 	#ifdef _DEBUG
 		#include <crtdbg.h>
 	#endif
@@ -62,20 +66,19 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <locale.h>
 
 #define __NO_CMPLUGIN_NEEDED
-#include <m_system.h>
+#include <newpluginapi.h>
+#include <m_button.h>
+#include <m_chat_int.h>
 #include <m_database.h>
 #include <m_db_int.h>
-#include <newpluginapi.h>
-#include <m_langpack.h>
-#include <m_metacontacts.h>
-#include <m_skin.h>
+#include <m_gui.h>
 #include <m_icolib.h>
 #include <m_netlib.h>
-#include <m_timezones.h>
+#include <m_langpack.h>
+#include <m_metacontacts.h>
 #include <m_protocols.h>
-#include <m_button.h>
-#include <m_gui.h>
-#include <m_chat_int.h>
+#include <m_skin.h>
+#include <m_timezones.h>
 
 #include "miranda.h"
 
