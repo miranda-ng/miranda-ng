@@ -29,6 +29,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #ifdef _MSC_VER
 	#define WINVER 0x0605
 
+	#include "msapi\vsstyle.h"
+
 	#include <winsock2.h>
 	#include <ws2tcpip.h>
 	#include <windows.h>
@@ -40,6 +42,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 	#include <Uxtheme.h>
 	#include <Richedit.h>
 	#include <Wtsapi32.h>
+
+	#include "msapi\dwmapi.h"
 
 	#include <process.h>
 	#include <io.h>

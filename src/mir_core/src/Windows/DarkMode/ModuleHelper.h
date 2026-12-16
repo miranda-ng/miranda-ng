@@ -67,7 +67,7 @@ namespace dmlib_module
 		{
 			if (!m_shared)
 			{
-				m_hModule = ::LoadLibraryExW(moduleName, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+				m_hModule = ::LoadLibraryW(moduleName);
 			}
 		}
 
