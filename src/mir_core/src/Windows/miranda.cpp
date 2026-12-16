@@ -326,6 +326,10 @@ MIR_CORE_DLL(void) EnterMessageLoop()
 	dwEventTime = GetTickCount();
 	uint32_t myPid = GetCurrentProcessId();
 
+	// don't even try to enable dark theme under XP
+	#ifndef _WIN64
+	if (IsWinVerVistaPlus())
+	#endif // !_WIN64
 	if (Skin::iDarkMode != 3) {
 		dmlib::initDarkMode();
 		dmlib::setDarkModeConfigEx(Skin::iDarkMode);
