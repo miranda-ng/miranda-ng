@@ -936,10 +936,9 @@ static bool doesWin11SupportDarkThemeStyle() noexcept
 	{
 		DWORD revisionReg = 0;
 		DWORD dwBufSize = sizeof(revisionReg);
-		static constexpr LPCWSTR lpSubKey = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion";
-		static constexpr LPCWSTR lpValue = L"UBR";
+		static constexpr LPCWSTR lpSubKey = L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\UBR";
 
-		if (::RegGetValueW(HKEY_LOCAL_MACHINE, lpSubKey, lpValue, RRF_RT_REG_DWORD, nullptr, &revisionReg, &dwBufSize) == ERROR_SUCCESS)
+		if (::RegQueryValueExW(HKEY_LOCAL_MACHINE, lpSubKey, 0, 0, (LPBYTE)&revisionReg, &dwBufSize) == ERROR_SUCCESS)
 		{
 			return revisionReg;
 		}
@@ -999,10 +998,9 @@ bool dmlib::isDarkModeReg()
 {
 	DWORD data{};
 	DWORD dwBufSize = sizeof(data);
-	static constexpr LPCWSTR lpSubKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
-	static constexpr LPCWSTR lpValue = L"AppsUseLightTheme";
+	static constexpr LPCWSTR lpSubKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\AppsUseLightTheme";
 
-	if (::RegGetValueW(HKEY_CURRENT_USER, lpSubKey, lpValue, RRF_RT_REG_DWORD, nullptr, &data, &dwBufSize) == ERROR_SUCCESS)
+	if (::RegQueryValueExW(HKEY_CURRENT_USER, lpSubKey, 0, 0, (LPBYTE)&data, &dwBufSize) == ERROR_SUCCESS)
 	{
 		// dark mode is 0, light mode is 1
 		return data == 0UL;
@@ -4397,6 +4395,12 @@ HRESULT CALLBACK dmlib::DarkTaskDlgCallback(
 /**
  * @brief Wrapper for `TaskDialogIndirect` with dark mode support.
  */
+
+static HMODULE hDll = 0;
+
+typedef HRESULT (WINAPI *pfnTaskDialogIndirect)(_In_ const TASKDIALOGCONFIG *pTaskConfig, _Out_opt_ int *pnButton, _Out_opt_ int *pnRadioButton, _Out_opt_ BOOL *pfVerificationFlagChecked);
+static pfnTaskDialogIndirect fnTaskDialogIndirect = 0;
+
 HRESULT dmlib::darkTaskDialogIndirect(
 	const TASKDIALOGCONFIG* pTaskConfig,
 	int* pnButton,
@@ -4404,8 +4408,16 @@ HRESULT dmlib::darkTaskDialogIndirect(
 	BOOL* pfVerificationFlagChecked
 )
 {
+	if (hDll == 0) {
+		hDll = GetModuleHandleA("comctl32.dll");
+		fnTaskDialogIndirect = (pfnTaskDialogIndirect)GetProcAddress(hDll, MAKEINTRESOURCEA(345));
+	}
+
+	if (fnTaskDialogIndirect == 0)
+		return -1;
+
 	const auto autoHook = dmlib_hook::AutoHook<dmlib_hook::TaskDlgTheme>();
-	return ::TaskDialogIndirect(pTaskConfig, pnButton, pnRadioButton, pfVerificationFlagChecked);
+	return fnTaskDialogIndirect(pTaskConfig, pnButton, pnRadioButton, pfVerificationFlagChecked);
 }
 
 /**

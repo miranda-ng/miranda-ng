@@ -227,10 +227,9 @@ DWORD dmlib_dpi::getTextScaleFactor() noexcept
 	static constexpr DWORD defaultVal = 100;
 	DWORD data = defaultVal;
 	DWORD dwBufSize = sizeof(data);
-	static constexpr LPCWSTR lpSubKey = L"Software\\Microsoft\\Accessibility";
-	static constexpr LPCWSTR lpValue = L"TextScaleFactor";
+	static constexpr LPCWSTR lpSubKey = L"Software\\Microsoft\\Accessibility\\TextScaleFactor";
 
-	if (::RegGetValueW(HKEY_CURRENT_USER, lpSubKey, lpValue, RRF_RT_REG_DWORD, nullptr, &data, &dwBufSize) == ERROR_SUCCESS)
+	if (::RegQueryValueExW(HKEY_CURRENT_USER, lpSubKey, 0, 0, (LPBYTE)&data, &dwBufSize) == ERROR_SUCCESS)
 	{
 		return data;
 	}

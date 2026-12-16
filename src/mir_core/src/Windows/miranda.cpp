@@ -326,9 +326,11 @@ MIR_CORE_DLL(void) EnterMessageLoop()
 	dwEventTime = GetTickCount();
 	uint32_t myPid = GetCurrentProcessId();
 
-	dmlib::initDarkMode();
-	dmlib::setDarkModeConfigEx(Skin::iDarkMode);
-	dmlib::setDefaultColors(true);
+	if (Skin::iDarkMode != 3) {
+		dmlib::initDarkMode();
+		dmlib::setDarkModeConfigEx(Skin::iDarkMode);
+		dmlib::setDefaultColors(true);
+	}
 
 	bool messageloop = true;
 	while (messageloop) {
