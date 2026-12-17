@@ -1,0 +1,12 @@
+// AI-assisted (Claude, Anthropic).
+//
+// Original, neutral status icons (padlock) - not the Threema logo. They can be replaced 1:1 by
+// other .ico files with the same names if their use is permitted.
+
+#include "..\src\resource.h"
+#include "winres.h"
+
+LANGUAGE LANG_NEUTRAL, SUBLANG_NEUTRAL
+
+IDI_ICON1               ICON                    "Offline.ico"
+IDI_ICON2               ICON                    "Online.ico"
