@@ -1,0 +1,9 @@
+// AI NOTICE: this file was created with AI assistance (Claude, Anthropic) - review before use.
+//
+#ifdef APSTUDIO_INVOKED
+#error this file is not editable by Microsoft Visual C++
+#endif //APSTUDIO_INVOKED
+
+#include "..\src\version.h"
+
+#include "..\..\build\Version.rc"
