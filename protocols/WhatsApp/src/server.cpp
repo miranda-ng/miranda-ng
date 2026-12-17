@@ -26,6 +26,11 @@ void WhatsAppProto::ServerThread(void *)
 
 void WhatsAppProto::ServerThreadWorker()
 {
+	if (m_hNetlibUser == nullptr) {
+		debugLogA("Netlib user is not registered, exiting");
+		return;
+	}
+
 	m_bFirstRun = getDword(DBKEY_PREKEY_NEXT_ID) == 0;
 	UpdateWaWebVersion();
 
@@ -47,9 +52,16 @@ void WhatsAppProto::ServerThreadWorker()
 	if (!m_signalStore)
 		m_signalStore = new MSignalStore(this, "");
 
+	// a new session: OnLoggedOut() of the previous one has set m_bTerminated, and it was
+	// never cleared, so after a reconnect process() stopped after the first node and
+	// ShutdownSession() did nothing (AI-assisted fix, review before use)
+	m_bTerminated = false;
+	m_bOfflineCatchUp = false;
+
 	delete m_noise;
 	m_noise = new WANoise(this);
 	m_noise->init();
+	m_recvBuf.remove(m_recvBuf.length());
 
 	debugLogA("Server connection succeeded");
 	m_ws = &ws;
@@ -73,8 +85,19 @@ void WhatsAppProto::ServerThreadWorker()
 /////////////////////////////////////////////////////////////////////////////////////////
 // Binary data processing
 
-void WebSocket<WhatsAppProto>::process(const uint8_t *pData, size_t cbDataLen)
+void WebSocket<WhatsAppProto>::process(const uint8_t *pRecv, size_t cbRecvLen)
 {
+	// a noise frame may span several websocket messages (e.g. during the offline
+	// catch-up): collect the data, process complete frames only and keep the rest.
+	// Dropping a partial frame desynchronizes the noise read counter, after that every
+	// frame decrypts to garbage ("wrong or broken payload").
+	// AI NOTICE: frame buffering was created with AI assistance (Claude, Anthropic) - review before use.
+	MBinBuffer &recvBuf = p->m_recvBuf;
+	recvBuf.append(pRecv, cbRecvLen);
+
+	const uint8_t *pData = recvBuf.data();
+	size_t cbDataLen = recvBuf.length();
+
 	while (size_t payloadLen = p->m_noise->decodeFrame(pData, cbDataLen)) {
 		if (p->m_noise->bInitFinished) {
 			MBinBuffer buf = p->m_noise->decrypt(pData, payloadLen);
@@ -92,19 +115,20 @@ void WebSocket<WhatsAppProto>::process(const uint8_t *pData, size_t cbDataLen)
 				pNode->print(szText);
 				p->debugLogA("Got binary node:\n%s", szText.c_str());
 
+				p->NoteOfflineStanza(*pNode);
+
 				auto pHandler = p->FindPersistentHandler(*pNode);
 				if (pHandler)
 					(p->*pHandler)(*pNode);
 				else
-					p->debugLogA("cannot handle incoming message");
+					p->debugLogA("cannot handle incoming node <%s type=%s>", pNode->title.c_str(), pNode->getAttr("type") ? pNode->getAttr("type") : "");
 
 				delete pNode;
-
-				if (p->m_bTerminated)
-					return;
 			}
 			else {
-				p->debugLogA("wrong or broken payload");
+				ptrA tmp((char *)mir_alloc(buf.length() * 2 + 1));
+				bin2hex(buf.data(), buf.length(), tmp);
+				p->debugLogA("wrong or broken payload, decrypted data (%d bytes): %s", (int)buf.length(), tmp.get());
 				Netlib_Dump(m_hConn, pData, cbDataLen, false, 0);
 			}
 		}
@@ -112,7 +136,13 @@ void WebSocket<WhatsAppProto>::process(const uint8_t *pData, size_t cbDataLen)
 
 		pData = (BYTE*)pData + payloadLen;
 		cbDataLen -= payloadLen;
+
+		if (p->m_bTerminated)
+			break;
 	}
+
+	// drop the processed frames, keep an incomplete one for the next call
+	recvBuf.remove(recvBuf.length() - cbDataLen);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -199,6 +229,7 @@ void WhatsAppProto::OnLoggedIn()
 void WhatsAppProto::OnLoggedOut(void)
 {
 	m_impl.m_keepAlive.Stop();
+	m_bOfflineCatchUp = false;
 
 	debugLogA("WhatsAppProto::OnLoggedOut");
 	m_bTerminated = true;
@@ -236,6 +267,8 @@ void WhatsAppProto::SendKeepAlive()
 
 		m_lastRecvTime = now;
 	}
+
+	CheckOfflineCatchUp();
 
 	for (auto &it : m_arUsers) {
 		if (it->m_timer1 && now - it->m_timer1 > 600) {
@@ -304,7 +337,12 @@ void WhatsAppProto::SendUsync(const LIST<char> &jids, void *pUserInfo)
 	*pNode1 << CHAR_PARAM("sid", GenerateMessageId()) << CHAR_PARAM("mode", "query") << CHAR_PARAM("last", "true")
 		<< CHAR_PARAM("index", "0") << CHAR_PARAM("context", "message");
 
-	pNode1->addChild("query")->addChild("devices")->addAttr("version", "2");
+	auto *pQuery = pNode1->addChild("query");
+	pQuery->addChild("devices")->addAttr("version", "2");
+	// Request the PN <-> LID mapping together with the device list.
+	// WhatsApp Web clients use the LID USync protocol for this purpose.
+	pQuery->addChild("lid");
+
 	auto *pList = pNode1->addChild("list");
 	for (auto &it : jids)
 		pList->addChild("user")->addAttr("jid", it);

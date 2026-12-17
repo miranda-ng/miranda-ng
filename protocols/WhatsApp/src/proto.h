@@ -50,6 +50,39 @@ struct WAMediaKeys
 	uint8_t macKey[64];
 };
 
+enum WAMediaType
+{
+	WA_MEDIA_IMAGE,
+	WA_MEDIA_VIDEO,
+	WA_MEDIA_AUDIO,
+	WA_MEDIA_DOCUMENT
+};
+
+struct WAFileTransfer
+{
+	WAFileTransfer(WhatsAppProto *_1, MCONTACT _2, const char *_3, const wchar_t *_4, const wchar_t *_5) :
+		ppro(_1),
+		hContact(_2),
+		szJid(_3),
+		wszFile(_4),
+		wszDescr(_5)
+	{}
+
+	WhatsAppProto *ppro;
+	MCONTACT hContact;
+	CMStringA szJid;
+	CMStringW wszFile, wszDescr;
+
+	int mediaType = WA_MEDIA_DOCUMENT;
+	const char *pszMimeType = "application/octet-stream";
+
+	CMStringA szMediaHost, szMediaAuth;
+	CMStringA szMsgId, szUrl, szDirectPath;
+	MBinBuffer mediaKey, fileSha256, fileEncSha256;
+	uint64_t fileLength = 0;
+	bool bCancelled = false;
+};
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // own requests
 
@@ -348,6 +381,24 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	/// Network ////////////////////////////////////////////////////////////////////////////
 
 	time_t m_lastRecvTime;
+
+	// offline catch-up: after <ib><offline_preview/></ib> the server delivers queued
+	// stanzas only in batches on request and holds everything else, live messages
+	// included, until the next <offline_batch/> request
+	// AI NOTICE: offline batch handling was created with AI assistance (Claude, Anthropic) - review before use.
+	std::atomic<bool> m_bOfflineCatchUp { false };
+	std::atomic<int> m_iOfflineStanzas { 0 };   // offline stanzas since the last request
+	std::atomic<uint64_t> m_iOfflineLastTick { 0 }; // GetTickCount64() of the last request or offline stanza
+
+	// noise frames can be split across websocket messages: unprocessed received bytes
+	MBinBuffer m_recvBuf;
+
+	// serializes encryption and sending, the noise write counter must match the send order
+	mir_cs m_csSend;
+
+	void RequestOfflineBatch();
+	void NoteOfflineStanza(const WANode &node);
+	void CheckOfflineCatchUp();
 	WebSocket<WhatsAppProto> *m_ws;
 	uint32_t m_waProtoBuild = 0;
 
@@ -362,10 +413,29 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	uint16_t m_wMsgPrefix[2];
 	CMStringA GenerateMessageId();
 	CMStringA GetAppVersionString() const;
-	CMStringA GetMessageText(const Wa__Message *pMessage);
-	void GetMessageContent(CMStringA &txt, const char *szType, const char *szUrl, const char *szMimetype, const char *szDirectPath, const ProtobufCBinaryData &szMediaKey, const char *szCaption = nullptr);
+	CMStringA GetMessageText(const Wa__Message *pMessage, CMStringA *pszReplyId = nullptr);
+
+	// incoming media (photos, videos, audio, documents, stickers) as offline file events
+	bool AddMediaEvent(MCONTACT hContact, const Wa__Message *pMessage, DB::EventInfo &dbei);
+	void __cdecl OfflineFileThread(void *param);
+	INT_PTR __cdecl SvcOfflineFile(WPARAM, LPARAM);
 	bool ProcessMessage(WAMSG type, const Wa__WebMessageInfo &msg);
-	bool CreateMsgParticipant(WANode *pParticipants, const WAJid &jid, const MBinBuffer &orig);
+	bool CreateMsgParticipant(WANode *pParticipants, const WAJid &jid, const MBinBuffer &orig, const char *pszMediaType = nullptr);
+	int  SendMessageBody(const char *jid, Wa__Message &body, const char *pszMediaType = nullptr, CMStringA *pszMsgId = nullptr);
+
+	// File transfers //////////////////////////////////////////////////////////////////////
+
+	mir_cs m_csTransfers;
+	OBJLIST<WAFileTransfer> m_arTransfers;
+
+	WAFileTransfer* FindTransfer(void *hTransfer);
+	void FailTransfer(WAFileTransfer *ft, const char *pszReason);
+	void RemoveTransfer(WAFileTransfer *ft);
+	void SendMediaMessage(WAFileTransfer *ft);
+
+	void OnIqMediaConn(const WANode &node, void *pUserInfo);
+
+	static void MIR_SYSCALL OnUploadFinished(void *pParam);
 
 	void ProcessReceipt(MCONTACT hContact, const char *msgId, bool bRead);
 
@@ -473,7 +543,9 @@ public:
 
 	MCONTACT AddToList(int flags, PROTOSEARCHRESULT *psr) override;
 	INT_PTR  GetCaps(int type, MCONTACT hContact = NULL) override;
+	int      FileCancel(MCONTACT hContact, HANDLE hTransfer) override;
 	HANDLE   SearchBasic(const wchar_t* id) override;
+	HANDLE   SendFile(MCONTACT hContact, const wchar_t *szDescription, wchar_t **ppszFiles) override;
 	int      SendMsg(MCONTACT hContact, MEVENT, const char* msg) override;
 	int      SetStatus(int iNewStatus) override;
 	int      UserIsTyping(MCONTACT hContact, int type) override;
@@ -481,6 +553,7 @@ public:
 	void     OnCacheInit() override;
 	MWindow  OnCreateAccMgrUI(MWindow) override;
 	void     OnErase() override;
+	void     OnSendOfflineFile(DB::EventInfo &dbei, DB::FILE_BLOB &blob, void *hTransfer) override;
 	void     OnShutdown() override;
 
 	// Events //////////////////////////////////////////////////////////////////////////////
@@ -498,6 +571,7 @@ public:
 	// Processing Threads //////////////////////////////////////////////////////////////////
 
 	void __cdecl SearchAckThread(void*);
+	void __cdecl SendFileThread(void*);
 	void __cdecl ServerThread(void*);
 };
 

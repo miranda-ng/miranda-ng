@@ -287,6 +287,7 @@ int WhatsAppProto::WSSend(const ProtobufCMessage &msg)
 	MBinBuffer buf(proto::Serialize(&msg));
 	debugLogA("Sending node:\n%s", protobuf_c_text_to_string(&msg).c_str());
 
+	mir_cslock lck(m_csSend);
 	MBinBuffer payload = m_noise->encodeFrame(buf.data(), buf.length());
 	m_ws->sendBinary(payload.data(), payload.length());
 	return 0;
@@ -306,6 +307,8 @@ int WhatsAppProto::WSSendNode(WANode &node)
 	WAWriter writer;
 	writer.writeNode(&node);
 
+	// sent from the network thread and from the keep-alive timer: encrypt and send in one go
+	mir_cslock lck(m_csSend);
 	MBinBuffer encData = m_noise->encrypt(writer.body.data(), writer.body.length());
 	MBinBuffer payload = m_noise->encodeFrame(encData.data(), encData.length());
 	m_ws->sendBinary(payload.data(), payload.length());
@@ -505,50 +508,90 @@ CMStringA file2string(const wchar_t *pwszFileName)
 	return res;
 }
 
-void WhatsAppProto::GetMessageContent(
-	CMStringA &txt, 
-	const char *szType,
-	const char *szMimeType,
-	const char *szUrl,
-	const char *szDirectPath,
-	const ProtobufCBinaryData &pMediaKey,
-	const char *szCaption)
+/////////////////////////////////////////////////////////////////////////////////////////
+// replies: every message type may carry a ContextInfo with the quoted message
+
+static const Wa__ContextInfo* GetContextInfo(const Wa__Message *pMessage)
 {
-	if (szCaption) {
-		if (m_bUseBbcodes)
-			txt.Append("[b]");
-		txt.Append(szCaption);
-		if (m_bUseBbcodes)
-			txt.Append("[/b]");
-		txt.Append("\n");
-	}
+	if (pMessage == nullptr)
+		return nullptr;
 
-	CMStringA url = szUrl;
-	int idx = url.ReverseFind('/');
-	if (idx != -1)
-		url.Delete(0, idx+1);
-	idx = url.ReverseFind('.');
-	if (idx != -1)
-		url.Truncate(idx);
-	if (szMimeType)
-		url.Append(_T2A(ProtoGetAvatarExtension(ProtoGetAvatarFormatByMimeType(szMimeType))));
-
-	char *szMediaType = NEWSTR_ALLOCA(szType);
-	szMediaType[0] = toupper(szMediaType[0]);
-
-	MBinBuffer buf = DownloadEncryptedFile(directPath2url(szDirectPath), pMediaKey, szMediaType);
-	if (!buf.isEmpty()) {
-		CMStringW pwszFileName(GetTmpFileName(szType, url));
-		bin2file(buf, pwszFileName);
-
-		pwszFileName.Replace(L"\\", L"/");
-		txt.AppendFormat("file://%s", T2Utf(pwszFileName).get());
-	}
+	if (pMessage->extendedtextmessage) return pMessage->extendedtextmessage->contextinfo;
+	if (pMessage->imagemessage)        return pMessage->imagemessage->contextinfo;
+	if (pMessage->videomessage)        return pMessage->videomessage->contextinfo;
+	if (pMessage->audiomessage)        return pMessage->audiomessage->contextinfo;
+	if (pMessage->documentmessage)     return pMessage->documentmessage->contextinfo;
+	if (pMessage->stickermessage)      return pMessage->stickermessage->contextinfo;
+	if (pMessage->locationmessage)     return pMessage->locationmessage->contextinfo;
+	if (pMessage->contactmessage)      return pMessage->contactmessage->contextinfo;
+	return nullptr;
 }
 
-CMStringA WhatsAppProto::GetMessageText(const Wa__Message *pMessage)
+// short text for a quoted message; never downloads anything
+static CMStringA GetQuotePreview(const Wa__Message *pQuoted, int iDepth = 0)
 {
-	CMStringA szMessageText;
+	if (pQuoted == nullptr || iDepth > 3)
+		return CMStringA();
+
+	// wrappers (disappearing messages, view once, documents with caption)
+	for (auto *pWrap : { pQuoted->ephemeralmessage, pQuoted->viewoncemessage, pQuoted->documentwithcaptionmessage })
+		if (pWrap && pWrap->message)
+			return GetQuotePreview(pWrap->message, iDepth + 1);
+
+	if (mir_strlen(pQuoted->conversation))
+		return pQuoted->conversation;
+
+	if (auto *p = pQuoted->extendedtextmessage)
+		if (mir_strlen(p->text))
+			return p->text;
+
+	auto withCaption = [](const char *pszWhat, const char *pszCaption) {
+		CMStringA ret(FORMAT, "[%s]", TranslateU(pszWhat));
+		if (mir_strlen(pszCaption))
+			ret.AppendFormat(" %s", pszCaption);
+		return ret;
+	};
+
+	if (auto *p = pQuoted->imagemessage)
+		return withCaption(LPGEN("Photo"), p->caption);
+	if (auto *p = pQuoted->videomessage)
+		return withCaption(LPGEN("Video"), p->caption);
+	if (auto *p = pQuoted->audiomessage)
+		return withCaption(p->ptt ? LPGEN("Voice message") : LPGEN("Audio"), nullptr);
+	if (auto *p = pQuoted->documentmessage)
+		return withCaption(LPGEN("Document"), mir_strlen(p->filename) ? p->filename : p->title);
+	if (pQuoted->stickermessage)
+		return withCaption(LPGEN("Sticker"), nullptr);
+	if (auto *p = pQuoted->locationmessage)
+		return withCaption(LPGEN("Location"), mir_strlen(p->name) ? p->name : p->address);
+	if (auto *p = pQuoted->contactmessage)
+		return withCaption(LPGEN("Contact"), p->displayname);
+
+	return CMStringA();
+}
+
+// pszReplyId receives the id of the quoted message if that message is in the database;
+// then the message window shows the quote (DBEVENTINFO::szReplyId) and it is not copied
+// into the text. Otherwise the quote is added as "> " lines in front of the text.
+CMStringA WhatsAppProto::GetMessageText(const Wa__Message *pMessage, CMStringA *pszReplyId)
+{
+	CMStringA szMessageText, szQuote;
+
+	if (auto *pCtx = GetContextInfo(pMessage)) {
+		if (pCtx->quotedmessage) {
+			if (pszReplyId && mir_strlen(pCtx->stanzaid) && db_event_getById(m_szModuleName, pCtx->stanzaid))
+				*pszReplyId = pCtx->stanzaid;
+			else {
+				CMStringA szPreview(GetQuotePreview(pCtx->quotedmessage));
+				szPreview.Trim();
+				if (!szPreview.IsEmpty()) {
+					szPreview.Replace("\r\n", "\n");
+					szPreview.Replace("\n", "\n> ");
+					szQuote.Format("> %s\n\n", szPreview.c_str());
+				}
+			}
+		}
+	}
 
 	if (pMessage) {
 		if (auto *pExt = pMessage->extendedtextmessage) {
@@ -561,25 +604,21 @@ CMStringA WhatsAppProto::GetMessageText(const Wa__Message *pMessage)
 				szMessageText.Append("\n");
 			}
 
-			if (pExt->contextinfo && pExt->contextinfo->quotedmessage)
-				szMessageText.AppendFormat("> %s\n\n", pExt->contextinfo->quotedmessage->conversation);
-
 			if (pExt->text)
 				szMessageText.Append(pExt->text);
 		}
-		else if (auto *pAudio = pMessage->audiomessage) {
-			GetMessageContent(szMessageText, "audio", pAudio->url, pAudio->directpath, pAudio->mimetype, pAudio->mediakey);
-		}
-		else if (auto *pVideo = pMessage->videomessage) {
-			GetMessageContent(szMessageText, "video", pVideo->url, pVideo->directpath, pVideo->mimetype, pVideo->mediakey, pVideo->caption);
-		}
-		else if (auto *pImage = pMessage->imagemessage) {
-			GetMessageContent(szMessageText, "image", pImage->url, pImage->directpath, pImage->mimetype, pImage->mediakey, pImage->caption);
+		else if (pMessage->audiomessage || pMessage->videomessage || pMessage->imagemessage || pMessage->documentmessage
+			|| pMessage->stickermessage || pMessage->documentwithcaptionmessage) {
+			// media normally become file events (AddMediaEvent), this text is the fallback
+			// when a message carries no download information, e.g. for status messages
+			szMessageText = GetQuotePreview(pMessage);
 		}
 		else if (mir_strlen(pMessage->conversation))
 			szMessageText = pMessage->conversation;
 	}
 
+	if (!szMessageText.IsEmpty() && !szQuote.IsEmpty())
+		szMessageText.Insert(0, szQuote);
 	return szMessageText;
 }
 
@@ -653,4 +692,134 @@ CMStringW WhatsAppProto::GetTmpFileName(const char *pszClass, const char *pszAdd
 	CMStringW ret(VARSW(L"%miranda_userdata%"));
 	ret.AppendFormat(L"/%S/%S_%S", m_szModuleName, pszClass, pszAddition);
 	return ret;
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Incoming media
+//
+// AI NOTICE: receiving media was created with AI assistance (Claude, Anthropic) - review before use.
+//
+// A photo, video, audio/voice message, document or sticker becomes an offline file event.
+// Nothing is downloaded here: the core (automatic download, size limit) or the message window
+// asks for the file via PS_OFFLINEFILE, see OfflineFileThread() in files.cpp.
+// Besides the usual file event fields the event JSON keeps:
+//   "u"  (core field) direct path or URL on the WhatsApp media server
+//   "mk" media key (base64), "mt" key type: Image, Video, Audio or Document
+//   "fh" SHA-256 of the encrypted file (base64), checked after the download
+
+struct WAMediaInfo
+{
+	const char *pszKeyType = nullptr;  // HKDF info, "WhatsApp <type> Keys"
+	const char *pszPrefix = nullptr;   // file name prefix if the message carries no name
+	const char *pszDirectPath = nullptr, *pszUrl = nullptr, *pszMime = nullptr;
+	const char *pszCaption = nullptr, *pszFileName = nullptr;
+	const ProtobufCBinaryData *pKey = nullptr, *pEncSha = nullptr;
+	uint64_t size = 0;
+};
+
+#define MEDIA_INFO(p, type, prefix) \
+	mi.pszKeyType = type; mi.pszPrefix = prefix; mi.pszDirectPath = p->directpath; mi.pszUrl = p->url; \
+	mi.pszMime = p->mimetype; mi.pKey = &p->mediakey; mi.pEncSha = &p->fileencsha256; mi.size = p->filelength;
+
+static bool GetMediaInfo(const Wa__Message *pMessage, WAMediaInfo &mi, int iDepth = 0)
+{
+	if (pMessage == nullptr || iDepth > 3)
+		return false;
+
+	for (auto *pWrap : { pMessage->ephemeralmessage, pMessage->viewoncemessage, pMessage->documentwithcaptionmessage })
+		if (pWrap && pWrap->message)
+			return GetMediaInfo(pWrap->message, mi, iDepth + 1);
+
+	if (auto *p = pMessage->imagemessage) {
+		MEDIA_INFO(p, "Image", "IMG");
+		mi.pszCaption = p->caption;
+	}
+	else if (auto *p = pMessage->videomessage) {
+		MEDIA_INFO(p, "Video", "VID");
+		mi.pszCaption = p->caption;
+	}
+	else if (auto *p = pMessage->audiomessage) {
+		MEDIA_INFO(p, "Audio", p->ptt ? "PTT" : "AUD");
+	}
+	else if (auto *p = pMessage->documentmessage) {
+		MEDIA_INFO(p, "Document", "DOC");
+		mi.pszCaption = p->caption;
+		mi.pszFileName = mir_strlen(p->filename) ? p->filename : p->title;
+	}
+	else if (auto *p = pMessage->stickermessage) {
+		MEDIA_INFO(p, "Image", "STK");
+	}
+	else return false;
+
+	return (mir_strlen(mi.pszDirectPath) || mir_strlen(mi.pszUrl)) && mi.pKey->len == 32;
+}
+
+static const char* GetExtensionByMime(const char *pszMime)
+{
+	static const struct { const char *pszMime, *pszExt; } types[] = {
+		{ "image/jpeg", ".jpg" }, { "image/png", ".png" }, { "image/webp", ".webp" }, { "image/gif", ".gif" },
+		{ "video/mp4", ".mp4" }, { "video/3gpp", ".3gp" }, { "video/quicktime", ".mov" },
+		{ "audio/ogg", ".ogg" }, { "audio/mpeg", ".mp3" }, { "audio/mp4", ".m4a" }, { "audio/aac", ".aac" },
+		{ "audio/amr", ".amr" }, { "application/pdf", ".pdf" }, { "text/plain", ".txt" },
+	};
+
+	if (pszMime)
+		for (auto &it : types)
+			if (!strnicmp(pszMime, it.pszMime, mir_strlen(it.pszMime)))
+				return it.pszExt;
+	return ".bin";
+}
+
+// file name from the message, or prefix + message id + extension; never a path
+static CMStringA GetMediaFileName(const WAMediaInfo &mi, const char *pszMsgId)
+{
+	CMStringA szName;
+	if (mir_strlen(mi.pszFileName))
+		szName = mi.pszFileName;
+	else
+		szName.Format("%s_%s%s", mi.pszPrefix, pszMsgId, GetExtensionByMime(mi.pszMime));
+
+	for (int i = 0; i < szName.GetLength(); i++) {
+		char c = szName[i];
+		if ((uint8_t)c < 32 || strchr("\\/:*?\"<>|", c))
+			szName.SetAt(i, '_');
+	}
+	szName.Trim(" .");
+	if (szName.IsEmpty())
+		szName.Format("%s_%s%s", mi.pszPrefix, pszMsgId, GetExtensionByMime(mi.pszMime));
+	return szName;
+}
+
+// dbei: timestamp, id, flags and sender are filled by the caller
+bool WhatsAppProto::AddMediaEvent(MCONTACT hContact, const Wa__Message *pMessage, DB::EventInfo &dbei)
+{
+	WAMediaInfo mi;
+	if (!GetMediaInfo(pMessage, mi))
+		return false;
+
+	// already stored (e.g. history sync after a live message)
+	if (dbei.szId && db_event_getById(m_szModuleName, dbei.szId))
+		return true;
+
+	// quoted message, as for text messages
+	CMStringA szReplyId;
+	if (auto *pCtx = GetContextInfo(pMessage))
+		if (pCtx->quotedmessage && mir_strlen(pCtx->stanzaid) && db_event_getById(m_szModuleName, pCtx->stanzaid))
+			szReplyId = pCtx->stanzaid;
+	if (!szReplyId.IsEmpty())
+		dbei.szReplyId = szReplyId;
+
+	auto &root = dbei.setJson();
+	root << CHAR_PARAM("mk", ptrA(mir_base64_encode(mi.pKey->data, mi.pKey->len))) << CHAR_PARAM("mt", mi.pszKeyType);
+	if (mi.pEncSha->len == 32)
+		root << CHAR_PARAM("fh", ptrA(mir_base64_encode(mi.pEncSha->data, mi.pEncSha->len)));
+
+	DB::FILE_BLOB blob(nullptr, GetMediaFileName(mi, dbei.szId ? dbei.szId : "media"), mi.pszCaption);
+	blob.setUrl(mir_strlen(mi.pszDirectPath) ? mi.pszDirectPath : mi.pszUrl);
+	blob.setSize(mi.size);
+
+	// "temporary" = no receive dialog; the core downloads it automatically if allowed by the options
+	dbei.flags |= DBEF_TEMPORARY;
+	ProtoChainRecvFile(hContact, blob, dbei);
+	return true;
 }

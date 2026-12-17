@@ -56,6 +56,7 @@ WhatsAppProto::WhatsAppProto(const char *proto_name, const wchar_t *username) :
 	m_arPersistent(1),
 	m_arPacketQueue(10, CompareRequests),
 	m_arCollections(10, CompareCollections),
+	m_arTransfers(1),
 
 	m_wszNick(this, "Nick"),
 	m_wszDeviceName(this, "DeviceName", L"Miranda NG"),
@@ -67,6 +68,7 @@ WhatsAppProto::WhatsAppProto(const char *proto_name, const wchar_t *username) :
 	db_set_resident(m_szModuleName, "StatusMsg");
 
 	CreateProtoService(PS_GETAVATARINFO, &WhatsAppProto::GetAvatarInfo);
+	CreateProtoService(PS_OFFLINEFILE, &WhatsAppProto::SvcOfflineFile);
 	CreateProtoService(PS_GETAVATARCAPS, &WhatsAppProto::GetAvatarCaps);
 	CreateProtoService(PS_GETMYAVATAR, &WhatsAppProto::GetMyAvatar);
 	CreateProtoService(PS_SETMYAVATAR, &WhatsAppProto::SetMyAvatar);
@@ -178,8 +180,11 @@ void WhatsAppProto::OnCacheInit()
 
 void WhatsAppProto::OnErase()
 {
-	m_bUnregister = true;
-	ServerThreadWorker();
+	// an account that was never linked has nothing to unregister on the server
+	if (!m_szJid.IsEmpty()) {
+		m_bUnregister = true;
+		ServerThreadWorker();
+	}
 
 	RemoveCachedSettings();
 }
@@ -214,7 +219,7 @@ INT_PTR WhatsAppProto::GetCaps(int type, MCONTACT)
 		return 0;
 	case PFLAGNUM_4:
 		return PF4_NOCUSTOMAUTH | PF4_NOAUTHDENYREASON | PF4_IMSENDOFFLINE | PF4_OFFLINEFILES | PF4_SUPPORTTYPING | PF4_AVATARS |
-			PF4_SERVERMSGID | PF4_GROUPCHATFILES;
+			PF4_SERVERMSGID | PF4_GROUPCHATFILES | PF4_SINGLEFILEONLY;
 	case PFLAGNUM_5:
 		return PF2_SHORTAWAY | PF2_INVISIBLE;
 	case PFLAG_UNIQUEIDTEXT:

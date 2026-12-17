@@ -215,7 +215,8 @@ private:
 
 struct WASendTask
 {
-	WASendTask(const char *jid) :
+	WASendTask(const char *jid, const char *pszMediaType = nullptr) :
+		szMediaType(pszMediaType),
 		payLoad("message"),
 		arDest(1),
 		arSelfDest(1)
@@ -225,10 +226,11 @@ struct WASendTask
 		bin2hex(msgId, sizeof(msgId), szMsgId);
 		strupr(szMsgId);
 
-		payLoad << CHAR_PARAM("id", szMsgId) << CHAR_PARAM("type", "text") << CHAR_PARAM("to", jid);
+		payLoad << CHAR_PARAM("id", szMsgId) << CHAR_PARAM("type", pszMediaType ? "media" : "text") << CHAR_PARAM("to", jid);
 	}
 
 	char szMsgId[40];
+	CMStringA szMediaType;
 	WANode payLoad;
 	OBJLIST<WAJid> arDest;
 	OBJLIST<WAJid> arSelfDest;

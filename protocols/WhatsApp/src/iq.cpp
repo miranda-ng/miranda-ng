@@ -138,10 +138,32 @@ void WhatsAppProto::OnIqGetUsync(const WANode &node, void *pUserInfo)
 		pUser->bDeviceInit = true;
 		pUser->arDevices.destroy();
 
-		if (auto *pList = nUser->getChild("devices")->getChild("device-list"))
-			for (auto &it : pList->getChildren())
-				if (it->title == "device")
-					pUser->arDevices.insert(new WAJid(pszJid, it->getAttrInt("id")));
+		// The LID protocol returns the user's linked identity in <lid val="..."/>.
+		// Store the mapping on the PN contact before constructing device JIDs.
+		if (auto *pLid = nUser->getChild("lid")) {
+			if (auto *pszLid = pLid->getAttr("val")) {
+				WAJid lid(pszLid);
+				if (!lid.user.IsEmpty())
+					SetLid(pUser, lid.user);
+			}
+		}
+
+		if (auto *pDevices = nUser->getChild("devices")) {
+			if (auto *pList = pDevices->getChild("device-list")) {
+				for (auto &it : pList->getChildren()) {
+					if (it->title != "device")
+						continue;
+
+					int deviceId = it->getAttrInt("id");
+					if (pUser->lid) {
+						CMStringA szLid;
+						szLid.Format("%lld", pUser->lid);
+						pUser->arDevices.insert(new WAJid(szLid, deviceId, 1));
+					}
+					else pUser->arDevices.insert(new WAJid(pszJid, deviceId));
+				}
+			}
+		}
 
 		for (auto &it : pUser->arDevices) {
 			auto blob = getBlob(MSignalSession(it->user, it->device).getSetting());
@@ -510,9 +532,63 @@ void WhatsAppProto::OnReceiveFailure(const WANode &node)
 
 void WhatsAppProto::OnReceiveInfo(const WANode &node)
 {
-	if (auto *pChild = node.getFirstChild())
-		if (pChild->title == "offline")
+	if (auto *pChild = node.getFirstChild()) {
+		if (pChild->title == "offline") {
+			// end marker of the offline catch-up
+			m_bOfflineCatchUp = false;
+			m_iOfflineStanzas = 0;
 			debugLogA("Processed %d offline events", pChild->getAttrInt("count"));
+		}
+		else if (pChild->title == "offline_preview") {
+			// the server holds all pending (and new) stanzas until we ask for them
+			debugLogA("Offline preview received, requesting offline messages");
+			m_bOfflineCatchUp = true;
+			RequestOfflineBatch();
+		}
+	}
+}
+
+/////////////////////////////////////////////////////////////////////////////////////////
+// Offline catch-up (AI-assisted, see notice in proto.h)
+
+#define OFFLINE_BATCH_SIZE    100
+#define OFFLINE_BATCH_DELAY   500   // ms without offline stanzas before asking for the next batch
+#define OFFLINE_BATCH_RETRY 10000   // ms without any offline stanza before asking again
+
+void WhatsAppProto::RequestOfflineBatch()
+{
+	m_iOfflineStanzas = 0;
+	m_iOfflineLastTick = GetTickCount64();
+
+	WANode ib("ib");
+	ib.addChild("offline_batch")->addAttr("count", OFFLINE_BATCH_SIZE);
+	WSSendNode(ib);
+}
+
+// called by the network thread for every incoming node
+void WhatsAppProto::NoteOfflineStanza(const WANode &node)
+{
+	if (!m_bOfflineCatchUp || node.getAttr("offline") == nullptr)
+		return;
+
+	m_iOfflineLastTick = GetTickCount64();
+
+	// a full batch has arrived, the next one can be requested right away
+	if (++m_iOfflineStanzas >= OFFLINE_BATCH_SIZE)
+		RequestOfflineBatch();
+}
+
+// called every second by the keep-alive timer
+void WhatsAppProto::CheckOfflineCatchUp()
+{
+	if (!m_bOfflineCatchUp || m_ws == nullptr)
+		return;
+
+	uint64_t idle = GetTickCount64() - m_iOfflineLastTick;
+	if (m_iOfflineStanzas > 0 ? idle >= OFFLINE_BATCH_DELAY : idle >= OFFLINE_BATCH_RETRY) {
+		debugLogA("Requesting next offline batch (%d stanzas received since the last request)", m_iOfflineStanzas.load());
+		RequestOfflineBatch();
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -568,6 +644,30 @@ void WhatsAppProto::ProcessReceipt(MCONTACT hContact, const char *msgId, bool bR
 
 	if (bRead)
 		db_event_markRead(hContact, hEvent, true);
+
+	// Receipt for one of our own messages, reported the usual Miranda way so message windows
+	// can show it: db_event_delivered() = delivered to the recipient's device (two grey
+	// ticks), contact setting RemoteRead = last own event read by the recipient (two blue ticks).
+	// AI NOTICE: receipt reporting was created with AI assistance (Claude, Anthropic) - review before use.
+	DB::EventInfo dbei(hEvent, false);
+	if (!dbei || !dbei.bSent)
+		return;
+
+	MCONTACT hEventContact = db_event_getContact(hEvent);
+	if (hEventContact == 0)
+		hEventContact = hContact;
+
+	db_event_delivered(hEventContact, hEvent); // a read message has been delivered as well
+
+	if (bRead) {
+		// RemoteRead only moves forward, receipts may arrive out of order
+		MEVENT hOld = getDword(hEventContact, "RemoteRead");
+		if (hOld != hEvent) {
+			DB::EventInfo old(hOld, false);
+			if (!old || old.getUnixtime() <= dbei.getUnixtime())
+				setDword(hEventContact, "RemoteRead", hEvent);
+		}
+	}
 }
 
 void WhatsAppProto::OnReceiveReceipt(const WANode &node)
@@ -579,8 +679,18 @@ void WhatsAppProto::OnReceiveReceipt(const WANode &node)
 		return;
 	}
 
+	// no type = delivered to a device of the recipient, "read" / "played" = read by the
+	// recipient; other types (sender, inactive, read-self, ...) do not change our messages
+	auto *pszType = node.getAttr("type");
+	bool bRead = !mir_strcmp(pszType, "read") || !mir_strcmp(pszType, "played");
+	bool bDelivered = (pszType == nullptr || *pszType == 0);
+
+	if (!bRead && !bDelivered) {
+		SendAck(node);
+		return;
+	}
+
 	if (auto *pUser = FindUser(node.getAttr("from"))) {
-		bool bRead = mir_strcmp(node.getAttr("type"), "read") == 0;
 		ProcessReceipt(pUser->hContact, node.getAttr("id"), bRead);
 
 		if (auto *pList = node.getChild("list"))

@@ -47,6 +47,7 @@ BEGIN
     EDITTEXT        IDC_DEVICE_NAME,96,38,86,12,ES_AUTOHSCROLL
     CONTROL         "Do not open chat windows on creation",IDC_HIDECHATS,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,0,57,182,10
+    PUSHBUTTON      "Log out",IDC_UNREGISTER,105,74,77,14
 END
 
 IDD_OPTIONS DIALOGEX 0, 0, 305, 188

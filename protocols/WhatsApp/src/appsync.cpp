@@ -271,7 +271,24 @@ void WhatsAppProto::ProcessHistorySync(const Wa__HistorySync *pSync)
 					continue;
 				}
 
-				CMStringA szMessageText(GetMessageText(pMessage->message->message));
+				// media become file events, see AddMediaEvent()
+				{
+					auto *key = pMessage->message->key;
+
+					DB::EventInfo dbei;
+					dbei.iTimestamp = pMessage->message->messagetimestamp;
+					dbei.szId = key->id;
+					dbei.flags = DBEF_READ;
+					if (key->fromme)
+						dbei.flags |= DBEF_SENT;
+					if (pUser->bIsGroupChat)
+						dbei.szUserId = key->participant;
+					if (AddMediaEvent(pUser->hContact, pMessage->message->message, dbei))
+						continue;
+				}
+
+				CMStringA szReplyId;
+				CMStringA szMessageText(GetMessageText(pMessage->message->message, &szReplyId));
 				if (!szMessageText.IsEmpty()) {
 					auto *key = pMessage->message->key;
 
@@ -279,6 +296,8 @@ void WhatsAppProto::ProcessHistorySync(const Wa__HistorySync *pSync)
 					dbei.iTimestamp = pMessage->message->messagetimestamp;
 					dbei.pBlob = szMessageText.GetBuffer();
 					dbei.szId = key->id;
+					if (!szReplyId.IsEmpty())
+						dbei.szReplyId = szReplyId;
 					dbei.flags = DBEF_READ;
 					if (key->fromme)
 						dbei.flags |= DBEF_SENT;

@@ -305,9 +305,25 @@ bool WhatsAppProto::ProcessMessage(WAMSG type, const Wa__WebMessageInfo &msg)
 	}
 	*/
 
+	// photos, videos, voice messages, documents and stickers become file events
+	bool bMedia = false;
+	if (pUser && (type.bPrivateChat || type.bGroupChat)) {
+		DB::EventInfo dbei;
+		dbei.iTimestamp = timestamp;
+		dbei.szId = msgId;
+		if (type.bOffline)
+			dbei.flags |= DBEF_READ;
+		if (key->fromme)
+			dbei.flags |= DBEF_SENT;
+		if (pUser->bIsGroupChat)
+			dbei.szUserId = participant;
+		bMedia = AddMediaEvent(pUser->hContact, body, dbei);
+	}
+
 	// try to extract some text
-	if (pUser) {
-		CMStringA szMessageText(GetMessageText(body));
+	if (pUser && !bMedia) {
+		CMStringA szReplyId;
+		CMStringA szMessageText(GetMessageText(body, &szReplyId));
 		if (!szMessageText.IsEmpty()) {
 			// for chats & group chats store message in profile
 			if (type.bPrivateChat || type.bGroupChat) {
@@ -315,6 +331,8 @@ bool WhatsAppProto::ProcessMessage(WAMSG type, const Wa__WebMessageInfo &msg)
 				dbei.iTimestamp = timestamp;
 				dbei.pBlob = szMessageText.GetBuffer();
 				dbei.szId = msgId;
+				if (!szReplyId.IsEmpty())
+					dbei.szReplyId = szReplyId;
 				if (type.bOffline)
 					dbei.flags |= DBEF_READ;
 				if (key->fromme)
@@ -461,7 +479,7 @@ static void AddUniqueJid(LIST<char> &target, const char *jid)
 	target.insert(mir_strdup(jid));
 }
 
-bool WhatsAppProto::CreateMsgParticipant(WANode *pParticipants, const WAJid &jid, const MBinBuffer &orig)
+bool WhatsAppProto::CreateMsgParticipant(WANode *pParticipants, const WAJid &jid, const MBinBuffer &orig, const char *pszMediaType)
 {
 	int type = 0;
 
@@ -473,6 +491,8 @@ bool WhatsAppProto::CreateMsgParticipant(WANode *pParticipants, const WAJid &jid
 
 		auto *pEnc = pNode->addChild("enc");
 		*pEnc << CHAR_PARAM("v", "2") << CHAR_PARAM("type", (type == 3) ? "pkmsg" : "msg");
+		if (pszMediaType && *pszMediaType)
+			*pEnc << CHAR_PARAM("mediatype", pszMediaType);
 		pEnc->content.assign(pBuffer.data(), pBuffer.length());
 	}
 	catch (const char *pszError) {
@@ -486,18 +506,24 @@ bool WhatsAppProto::CreateMsgParticipant(WANode *pParticipants, const WAJid &jid
 
 int WhatsAppProto::SendTextMessage(const char *jid, const char *pszMsg)
 {
-	WAJid toJid(jid);
-	auto localDeviceId = (int)getDword(DBKEY_DEVICE_ID);
-
-	// send task creation
-	auto *pTask = new WASendTask(jid);
-
-	// basic message 
 	Wa__Message__ExtendedTextMessage extMessage;
 	extMessage.text = (char *)pszMsg;
 
 	Wa__Message body;
 	body.extendedtextmessage = &extMessage;
+	return SendMessageBody(jid, body);
+}
+
+// pszMediaType != nullptr means a media message: its id is returned via pszMsgId and no own-message ack is tracked
+int WhatsAppProto::SendMessageBody(const char *jid, Wa__Message &body, const char *pszMediaType, CMStringA *pszMsgId)
+{
+	WAJid toJid(jid);
+	auto localDeviceId = (int)getDword(DBKEY_DEVICE_ID);
+
+	// send task creation
+	auto *pTask = new WASendTask(jid, pszMediaType);
+	if (pszMsgId)
+		*pszMsgId = pTask->szMsgId;
 
 	LIST<char> arCheckList(1);
 	if (toJid.isGroup()) {
@@ -509,6 +535,8 @@ int WhatsAppProto::SendTextMessage(const char *jid, const char *pszMsg)
 
 		auto *pEnc = pTask->payLoad.addChild("enc");
 		*pEnc << CHAR_PARAM("v", "2") << CHAR_PARAM("type", "skmsg");
+		if (pszMediaType)
+			*pEnc << CHAR_PARAM("mediatype", pszMediaType);
 		pEnc->content.append(cipherText.data(), cipherText.length());
 
 		Wa__Message__SenderKeyDistributionMessage sentBody;
@@ -597,7 +625,8 @@ int WhatsAppProto::SendTextMessage(const char *jid, const char *pszMsg)
 	{
 		mir_cslock lck(m_csOwnMessages);
 		pktId = m_iPacketId++;
-		m_arOwnMsgs.insert(new WAOwnMessage(pktId, jid, pTask->szMsgId));
+		if (pszMediaType == nullptr)
+			m_arOwnMsgs.insert(new WAOwnMessage(pktId, jid, pTask->szMsgId));
 	}
 
 	// if some keys are missing, schedule task for execution & retrieve keys
@@ -645,10 +674,10 @@ void WhatsAppProto::SendTask(WASendTask *pTask)
 	auto *pParticipants = pTask->payLoad.addChild("participants");
 
 	for (auto &it : pTask->arDest)
-		shouldIncludeIdentity |= CreateMsgParticipant(pParticipants, *it, pTask->content);
+		shouldIncludeIdentity |= CreateMsgParticipant(pParticipants, *it, pTask->content, pTask->szMediaType);
 
 	for (auto &it : pTask->arSelfDest)
-		shouldIncludeIdentity |= CreateMsgParticipant(pParticipants, *it, pTask->selfContent);
+		shouldIncludeIdentity |= CreateMsgParticipant(pParticipants, *it, pTask->selfContent, pTask->szMediaType);
 
 	if (shouldIncludeIdentity) {
 		MBinBuffer encIdentity(m_signalStore->encodeSignedIdentity(true));
