@@ -13,8 +13,8 @@
 [Default group:]
 [Device name:]
 [Do not open chat windows on creation]
-[Use BBCode]
 [Log out]
+[Use BBCode]
 [Invite users]
 [Choose a user]
 [Other user:]
@@ -32,6 +32,7 @@
 ;file \protocols\WhatsApp\src\main.cpp
 [WhatsApp (HTTP)]
 ;file \protocols\WhatsApp\src\options.cpp
+[Link]
 [Do you really want to log out from account? You will have to link your devices again.]
 [Network]
 [Account]
@@ -44,3 +45,11 @@
 ;file \protocols\WhatsApp\src\utils.cpp
 [%s error notifications]
 [Errors]
+[Photo]
+[Video]
+[Voice message]
+[Audio]
+[Document]
+[Sticker]
+[Location]
+[Contact]
