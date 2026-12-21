@@ -70,9 +70,6 @@ static const UINT specifyPortsControls[] = {
 static const wchar_t* szProxyTypes[] = {LPGENW("<mixed>"), L"SOCKS4", L"SOCKS5", L"HTTP", L"HTTPS", LPGENW("System settings")};
 static const uint16_t oftenProxyPorts[] = {1080, 1080, 1080, 8080, 8080, 8080};
 
-#define M_REFRESHALL      (WM_USER+100)
-#define M_REFRESHENABLING (WM_USER+101)
-
 static void ShowMultipleControls(HWND hwndDlg, const UINT *controls, int cControls, int state)
 {
 	for (int i = 0; i < cControls; i++)
@@ -160,41 +157,6 @@ static void CombineSettingsStructs(NETLIBUSERSETTINGS *dest, uint32_t *destFlags
 	else *destFlags |= sourceFlags;
 }
 
-static void ChangeSettingIntByCheckbox(HWND hwndDlg, UINT ctrlId, int iUser, int memberOffset)
-{
-	int newValue = IsDlgButtonChecked(hwndDlg, ctrlId) != BST_CHECKED;
-	CheckDlgButton(hwndDlg, ctrlId, newValue ? BST_CHECKED : BST_UNCHECKED);
-	if (iUser == -1) {
-		for (auto &p : tempSettings)
-			if (!(p->flags & NUF_NOOPTIONS))
-				*(int*)(((uint8_t*)&p->settings) + memberOffset) = newValue;
-	}
-	else *(int*)(((uint8_t*)&tempSettings[iUser]->settings) + memberOffset) = newValue;
-	SendMessage(hwndDlg, M_REFRESHENABLING, 0, 0);
-}
-
-static void ChangeSettingStringByEdit(HWND hwndDlg, UINT ctrlId, int iUser, int memberOffset)
-{
-	int newValueLen = GetWindowTextLength(GetDlgItem(hwndDlg, ctrlId));
-	char *szNewValue = (char*)mir_alloc(newValueLen+1);
-	GetDlgItemTextA(hwndDlg, ctrlId, szNewValue, newValueLen+1);
-	if (iUser == -1) {
-		for (auto &p : tempSettings) {
-			if (!(p->flags & NUF_NOOPTIONS)) {
-				char **ppszNew = (char**)(((uint8_t*)&p->settings) + memberOffset);
-				mir_free(*ppszNew);
-				*ppszNew = mir_strdup(szNewValue);
-			}
-		}
-		mir_free(szNewValue);
-	}
-	else {
-		char **ppszNew = (char**)(((uint8_t*)&tempSettings[iUser]->settings) + memberOffset);
-		mir_free(*ppszNew);
-		*ppszNew = szNewValue;
-	}
-}
-
 static void WriteSettingsStructToDb(const char *szSettingsModule, NETLIBUSERSETTINGS *settings, uint32_t flags)
 {
 	if (flags & NUF_OUTGOING) {
@@ -250,247 +212,333 @@ void NetlibSaveUserSettingsStruct(const char *szSettingsModule, const NETLIBUSER
 	NetlibFreeUserSettingsStruct(&combinedSettings);
 }
 
-static INT_PTR CALLBACK DlgProcNetlibOpts(HWND hwndDlg, UINT msg, WPARAM wParam, LPARAM lParam)
+/////////////////////////////////////////////////////////////////////////////////////////
+
+class CNetlibOptsDlg : public CDlgBase
 {
-	int iUser;
+	CCtrlEdit edtProxyHost, edtProxyPort, edtProxyUser, edtProxyPass, edtPortIn, edtPortOut;
+	CCtrlCheck chkUseProxy, chkProxyAuth, chkProxyDns, chkSpecifyPorts, chkSpecifyPortsO, chkEnableUPnP, chkValidateSSL;
+	CCtrlCombo cmbNetlibUsers, cmbProxyType;
+	CCtrlButton btnLog;
 
-	switch (msg) {
-	case WM_INITDIALOG:
-		TranslateDialogDefault(hwndDlg);
-		{
-			int iItem = SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_ADDSTRING, 0, (LPARAM)TranslateT("<All connections>"));
-			SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_SETITEMDATA, iItem, (LPARAM)-1);
-			SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_SETCURSEL, iItem, 0);
+	void ChangeSettingIntByCheckbox(CCtrlCheck *pCheck, int memberOffset)
+	{
+		int iUser = cmbNetlibUsers.GetCurData();
 
-			mir_cslock lck(csNetlibUser);
-			for (auto &it : netlibUser) {
-				NetlibTempSettings *thisSettings = (NetlibTempSettings*)mir_calloc(sizeof(NetlibTempSettings));
-				thisSettings->flags = it->user.flags;
-				thisSettings->szSettingsModule = mir_strdup(it->user.szSettingsModule);
-				CopySettingsStruct(&thisSettings->settings, &it->settings);
-				tempSettings.insert(thisSettings);
-
-				if (it->user.flags & NUF_NOOPTIONS)
-					continue;
-				iItem = SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_ADDSTRING, 0, (LPARAM)it->user.szDescriptiveName.w);
-				SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_SETITEMDATA, iItem, netlibUser.indexOf(&it));
-			}
+		int newValue = !pCheck->IsChecked();
+		CheckDlgButton(m_hwnd, pCheck->GetCtrlId(), newValue ? BST_CHECKED : BST_UNCHECKED);
+		if (iUser == -1) {
+			for (auto &p : tempSettings)
+				if (!(p->flags & NUF_NOOPTIONS))
+					*(int *)(((uint8_t *)&p->settings) + memberOffset) = newValue;
 		}
+		else *(int *)(((uint8_t *)&tempSettings[iUser]->settings) + memberOffset) = newValue;
+		RefreshEnabling();
+	}
 
-		SendMessage(hwndDlg, M_REFRESHALL, 0, 0);
-		return TRUE;
+	void ChangeSettingStringByEdit(CCtrlEdit *pEdit, int memberOffset)
+	{
+		int iUser = cmbNetlibUsers.GetCurData();
 
-	case M_REFRESHALL:
-		iUser = SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_GETITEMDATA, SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_GETCURSEL, 0, 0), 0);
-		{
-			NETLIBUSERSETTINGS settings = {};
-			uint32_t flags = 0;
-
-			if (iUser == -1) {
-				for (auto &p : tempSettings)
-					if (!(p->flags & NUF_NOOPTIONS))
-						CombineSettingsStructs(&settings, &flags, &p->settings, p->flags);
-			}
-			else {
-				NetlibFreeUserSettingsStruct(&settings);
-				CopySettingsStruct(&settings, &tempSettings[iUser]->settings);
-				flags = tempSettings[iUser]->flags;
-			}
-			ShowMultipleControls(hwndDlg, outgoingConnectionsControls, _countof(outgoingConnectionsControls), flags & NUF_OUTGOING ? SW_SHOW : SW_HIDE);
-			CheckDlgButton(hwndDlg, IDC_USEPROXY, settings.useProxy);
-			SendDlgItemMessage(hwndDlg, IDC_PROXYTYPE, CB_RESETCONTENT, 0, 0);
-			if (settings.proxyType == 0) AddProxyTypeItem(hwndDlg, 0, settings.proxyType);
-			AddProxyTypeItem(hwndDlg, PROXYTYPE_SOCKS4, settings.proxyType);
-			AddProxyTypeItem(hwndDlg, PROXYTYPE_SOCKS5, settings.proxyType);
-			if (flags & NUF_HTTPCONNS) AddProxyTypeItem(hwndDlg, PROXYTYPE_HTTP, settings.proxyType);
-			if (!(flags & NUF_NOHTTPSOPTION)) AddProxyTypeItem(hwndDlg, PROXYTYPE_HTTPS, settings.proxyType);
-			if ((flags & NUF_HTTPCONNS) || !(flags & NUF_NOHTTPSOPTION))
-				AddProxyTypeItem(hwndDlg, PROXYTYPE_IE, settings.proxyType);
-			SetDlgItemTextA(hwndDlg, IDC_PROXYHOST, settings.szProxyServer ? settings.szProxyServer : "");
-			if (settings.wProxyPort) SetDlgItemInt(hwndDlg, IDC_PROXYPORT, settings.wProxyPort, FALSE);
-			else SetDlgItemTextA(hwndDlg, IDC_PROXYPORT, "");
-			CheckDlgButton(hwndDlg, IDC_PROXYAUTH, settings.useProxyAuth);
-			SetDlgItemTextA(hwndDlg, IDC_PROXYUSER, settings.szProxyAuthUser ? settings.szProxyAuthUser : "");
-			SetDlgItemTextA(hwndDlg, IDC_PROXYPASS, settings.szProxyAuthPassword ? settings.szProxyAuthPassword : "");
-			CheckDlgButton(hwndDlg, IDC_PROXYDNS, settings.dnsThroughProxy);
-			CheckDlgButton(hwndDlg, IDC_VALIDATESSL, settings.validateSSL);
-
-			ShowMultipleControls(hwndDlg, incomingConnectionsControls, _countof(incomingConnectionsControls), flags & NUF_INCOMING ? SW_SHOW : SW_HIDE);
-			CheckDlgButton(hwndDlg, IDC_SPECIFYPORTS, settings.specifyIncomingPorts);
-			SetDlgItemTextA(hwndDlg, IDC_PORTSRANGE, settings.szIncomingPorts ? settings.szIncomingPorts : "");
-
-			CheckDlgButton(hwndDlg, IDC_SPECIFYPORTSO, settings.specifyOutgoingPorts);
-			SetDlgItemTextA(hwndDlg, IDC_PORTSRANGEO, settings.szOutgoingPorts ? settings.szOutgoingPorts : "");
-
-			CheckDlgButton(hwndDlg, IDC_ENABLEUPNP, settings.enableUPnP);
-
-			NetlibFreeUserSettingsStruct(&settings);
-			SendMessage(hwndDlg, M_REFRESHENABLING, 0, 0);
-		}
-		break;
-
-	case M_REFRESHENABLING:
-		wchar_t str[80];
-		{
-			int selectedProxyType = SendDlgItemMessage(hwndDlg, IDC_PROXYTYPE, CB_GETITEMDATA, SendDlgItemMessage(hwndDlg, IDC_PROXYTYPE, CB_GETCURSEL, 0, 0), 0);
-			mir_snwprintf(str, TranslateT("(often %d)"), oftenProxyPorts[selectedProxyType]);
-			SetDlgItemText(hwndDlg, IDC_STOFTENPORT, str);
-			if (IsDlgButtonChecked(hwndDlg, IDC_USEPROXY) != BST_UNCHECKED) {
-				int enableAuth = 0, enableUser = 0, enablePass = 0, enableServer = 1;
-				EnableMultipleControls(hwndDlg, useProxyControls, _countof(useProxyControls), TRUE);
-				if (selectedProxyType == 0) {
-					for (auto &p : tempSettings) {
-						if (!p->settings.useProxy || p->flags & NUF_NOOPTIONS || !(p->flags & NUF_OUTGOING))
-							continue;
-
-						if (p->settings.proxyType == PROXYTYPE_SOCKS4) enableUser = 1;
-						else {
-							enableAuth = 1;
-							if (p->settings.useProxyAuth)
-								enableUser = enablePass = 1;
-						}
-					}
+		int newValueLen = GetWindowTextLengthW(pEdit->GetHwnd());
+		char *szNewValue = (char *)mir_alloc(newValueLen + 1);
+		pEdit->GetTextA(szNewValue, newValueLen + 1);
+		if (iUser == -1) {
+			for (auto &p : tempSettings) {
+				if (!(p->flags & NUF_NOOPTIONS)) {
+					char **ppszNew = (char **)(((uint8_t *)&p->settings) + memberOffset);
+					mir_free(*ppszNew);
+					*ppszNew = mir_strdup(szNewValue);
 				}
-				else {
-					if (selectedProxyType == PROXYTYPE_SOCKS4) enableUser = 1;
+			}
+			mir_free(szNewValue);
+		}
+		else {
+			char **ppszNew = (char **)(((uint8_t *)&tempSettings[iUser]->settings) + memberOffset);
+			mir_free(*ppszNew);
+			*ppszNew = szNewValue;
+		}
+	}
+
+public:
+	CNetlibOptsDlg() :
+		CDlgBase(g_plugin, IDD_OPT_NETLIB),
+		btnLog(this, IDC_LOGOPTIONS),
+		edtPortIn(this, IDC_PORTSRANGE),
+		edtPortOut(this, IDC_PORTSRANGEO),
+		edtProxyHost(this, IDC_PROXYHOST),
+		edtProxyPort(this, IDC_PROXYPORT),
+		edtProxyUser(this, IDC_PROXYUSER),
+		edtProxyPass(this, IDC_PROXYPASS),
+		chkProxyDns(this, IDC_PROXYDNS),
+		chkUseProxy(this, IDC_USEPROXY),
+		chkProxyAuth(this, IDC_PROXYAUTH),
+		chkEnableUPnP(this, IDC_ENABLEUPNP),
+		chkValidateSSL(this, IDC_VALIDATESSL),
+		chkSpecifyPorts(this, IDC_SPECIFYPORTS),
+		chkSpecifyPortsO(this, IDC_SPECIFYPORTSO),
+		cmbProxyType(this, IDC_PROXYTYPE),
+		cmbNetlibUsers(this, IDC_NETLIBUSERS)
+	{
+		btnLog.OnClick = Callback(this, &CNetlibOptsDlg::onClick_Log);
+
+		edtPortIn.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_PortsIn);
+		edtPortOut.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_PortsOut);
+		edtProxyHost.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_ProxyHost);
+		edtProxyPort.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_ProxyPort);
+		edtProxyUser.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_ProxyUser);
+		edtProxyPass.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_ProxyPass);
+
+		chkProxyDns.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_ProxyDns);
+		chkUseProxy.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_UseProxy);
+		chkProxyAuth.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_ProxyAuth);
+		chkEnableUPnP.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_EnabledUPNP);
+		chkValidateSSL.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_ValidateSsl);
+		chkSpecifyPorts.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_SpecifyPorts);
+		chkSpecifyPortsO.OnChange = Callback(this, &CNetlibOptsDlg::onChanged_SpecifyPortsO);
+
+		cmbProxyType.OnSelChanged = Callback(this, &CNetlibOptsDlg::onSelChanged_Proxy);
+		cmbNetlibUsers.OnSelChanged = Callback(this, &CNetlibOptsDlg::onSelChanged_Users);
+	}
+
+	bool OnInitDialog() override
+	{
+		cmbNetlibUsers.AddString(TranslateT("<All connections>"), -1);
+		cmbNetlibUsers.SetCurSel(0);
+
+		mir_cslock lck(csNetlibUser);
+		for (auto &it : netlibUser) {
+			NetlibTempSettings *thisSettings = (NetlibTempSettings*)mir_calloc(sizeof(NetlibTempSettings));
+			thisSettings->flags = it->user.flags;
+			thisSettings->szSettingsModule = mir_strdup(it->user.szSettingsModule);
+			CopySettingsStruct(&thisSettings->settings, &it->settings);
+			tempSettings.insert(thisSettings);
+
+			if (it->user.flags & NUF_NOOPTIONS)
+				continue;
+
+			cmbNetlibUsers.AddString(it->user.szDescriptiveName.w, netlibUser.indexOf(&it));
+		}
+
+		RefreshAll();
+		return true;
+	}
+
+	void RefreshAll()
+	{
+		NETLIBUSERSETTINGS settings = {};
+		uint32_t flags = 0;
+
+		int iUser = cmbNetlibUsers.GetCurData();
+		if (iUser == -1) {
+			for (auto &p : tempSettings)
+				if (!(p->flags & NUF_NOOPTIONS))
+					CombineSettingsStructs(&settings, &flags, &p->settings, p->flags);
+		}
+		else {
+			NetlibFreeUserSettingsStruct(&settings);
+			CopySettingsStruct(&settings, &tempSettings[iUser]->settings);
+			flags = tempSettings[iUser]->flags;
+		}
+		ShowMultipleControls(m_hwnd, outgoingConnectionsControls, _countof(outgoingConnectionsControls), flags & NUF_OUTGOING ? SW_SHOW : SW_HIDE);
+		CheckDlgButton(m_hwnd, IDC_USEPROXY, settings.useProxy);
+		SendDlgItemMessage(m_hwnd, IDC_PROXYTYPE, CB_RESETCONTENT, 0, 0);
+		if (settings.proxyType == 0) AddProxyTypeItem(m_hwnd, 0, settings.proxyType);
+		AddProxyTypeItem(m_hwnd, PROXYTYPE_SOCKS4, settings.proxyType);
+		AddProxyTypeItem(m_hwnd, PROXYTYPE_SOCKS5, settings.proxyType);
+		if (flags & NUF_HTTPCONNS) AddProxyTypeItem(m_hwnd, PROXYTYPE_HTTP, settings.proxyType);
+		if (!(flags & NUF_NOHTTPSOPTION)) AddProxyTypeItem(m_hwnd, PROXYTYPE_HTTPS, settings.proxyType);
+		if ((flags & NUF_HTTPCONNS) || !(flags & NUF_NOHTTPSOPTION))
+			AddProxyTypeItem(m_hwnd, PROXYTYPE_IE, settings.proxyType);
+		edtProxyHost.SetTextA(settings.szProxyServer ? settings.szProxyServer : "");
+		if (settings.wProxyPort)
+			edtProxyPort.SetInt(settings.wProxyPort);
+		else
+			edtProxyPort.SetTextA("");
+		chkProxyAuth.SetState(settings.useProxyAuth);
+		edtProxyUser.SetTextA(settings.szProxyAuthUser ? settings.szProxyAuthUser : "");
+		edtProxyPass.SetTextA(settings.szProxyAuthPassword ? settings.szProxyAuthPassword : "");
+		chkProxyDns.SetState(settings.dnsThroughProxy);
+		chkValidateSSL.SetState(settings.validateSSL);
+
+		ShowMultipleControls(m_hwnd, incomingConnectionsControls, _countof(incomingConnectionsControls), flags & NUF_INCOMING ? SW_SHOW : SW_HIDE);
+		chkSpecifyPorts.SetState(settings.specifyIncomingPorts);
+		edtPortIn.SetTextA(settings.szIncomingPorts ? settings.szIncomingPorts : "");
+
+		chkSpecifyPortsO.SetState(settings.specifyOutgoingPorts);
+		edtPortOut.SetTextA(settings.szOutgoingPorts ? settings.szOutgoingPorts : "");
+
+		chkEnableUPnP.SetState(settings.enableUPnP);
+
+		NetlibFreeUserSettingsStruct(&settings);
+		RefreshEnabling();
+	}
+
+	void RefreshEnabling()
+	{
+		wchar_t str[80];
+
+		int selectedProxyType = SendDlgItemMessage(m_hwnd, IDC_PROXYTYPE, CB_GETITEMDATA, SendDlgItemMessage(m_hwnd, IDC_PROXYTYPE, CB_GETCURSEL, 0, 0), 0);
+		mir_snwprintf(str, TranslateT("(often %d)"), oftenProxyPorts[selectedProxyType]);
+		SetDlgItemText(m_hwnd, IDC_STOFTENPORT, str);
+		if (IsDlgButtonChecked(m_hwnd, IDC_USEPROXY) != BST_UNCHECKED) {
+			int enableAuth = 0, enableUser = 0, enablePass = 0, enableServer = 1;
+			EnableMultipleControls(m_hwnd, useProxyControls, _countof(useProxyControls), TRUE);
+			if (selectedProxyType == 0) {
+				for (auto &p : tempSettings) {
+					if (!p->settings.useProxy || p->flags & NUF_NOOPTIONS || !(p->flags & NUF_OUTGOING))
+						continue;
+
+					if (p->settings.proxyType == PROXYTYPE_SOCKS4) enableUser = 1;
 					else {
-						if (selectedProxyType == PROXYTYPE_IE) enableServer = 0;
 						enableAuth = 1;
-						if (IsDlgButtonChecked(hwndDlg, IDC_PROXYAUTH) != BST_UNCHECKED)
+						if (p->settings.useProxyAuth)
 							enableUser = enablePass = 1;
 					}
 				}
-				EnableWindow(GetDlgItem(hwndDlg, IDC_PROXYAUTH), enableAuth);
-				EnableWindow(GetDlgItem(hwndDlg, IDC_STATIC31), enableUser);
-				EnableWindow(GetDlgItem(hwndDlg, IDC_PROXYUSER), enableUser);
-				EnableWindow(GetDlgItem(hwndDlg, IDC_STATIC32), enablePass);
-				EnableWindow(GetDlgItem(hwndDlg, IDC_PROXYPASS), enablePass);
-				EnableWindow(GetDlgItem(hwndDlg, IDC_PROXYHOST), enableServer);
-				EnableWindow(GetDlgItem(hwndDlg, IDC_PROXYPORT), enableServer);
 			}
-			else EnableMultipleControls(hwndDlg, useProxyControls, _countof(useProxyControls), FALSE);
-			EnableMultipleControls(hwndDlg, specifyPortsControls, _countof(specifyPortsControls), IsDlgButtonChecked(hwndDlg, IDC_SPECIFYPORTS) != BST_UNCHECKED);
-			EnableMultipleControls(hwndDlg, specifyOPortsControls, _countof(specifyOPortsControls), IsDlgButtonChecked(hwndDlg, IDC_SPECIFYPORTSO) != BST_UNCHECKED);
-		}
-		break;
-
-	case WM_COMMAND:
-		iUser = SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_GETITEMDATA, SendDlgItemMessage(hwndDlg, IDC_NETLIBUSERS, CB_GETCURSEL, 0, 0), 0);
-		switch (LOWORD(wParam)) {
-		case IDC_NETLIBUSERS:
-			if (HIWORD(wParam) == CBN_SELCHANGE) SendMessage(hwndDlg, M_REFRESHALL, 0, 0);
-			return 0;
-
-		case IDC_LOGOPTIONS:
-			NetlibLogShowOptions(hwndDlg);
-			return 0;
-
-		case IDC_PROXYTYPE:
-			if (HIWORD(wParam) == CBN_SELCHANGE) {
-				int newValue = SendDlgItemMessage(hwndDlg, IDC_PROXYTYPE, CB_GETITEMDATA, SendDlgItemMessage(hwndDlg, IDC_PROXYTYPE, CB_GETCURSEL, 0, 0), 0);
-				if (iUser == -1) {
-					if (newValue == 0)
-						return 0;
-					
-					for (auto &p : tempSettings) {
-						if (p->flags & NUF_NOOPTIONS)
-							continue;
-						if (newValue == PROXYTYPE_HTTP && !(p->flags & NUF_HTTPCONNS))
-							p->settings.proxyType = PROXYTYPE_HTTPS;
-						else if (newValue == PROXYTYPE_HTTPS && p->flags & NUF_NOHTTPSOPTION)
-							p->settings.proxyType = PROXYTYPE_HTTP;
-						else p->settings.proxyType = newValue;
-					}
-					SendMessage(hwndDlg, M_REFRESHALL, 0, 0);
-				}
+			else {
+				if (selectedProxyType == PROXYTYPE_SOCKS4) enableUser = 1;
 				else {
-					tempSettings[iUser]->settings.proxyType = newValue;
-					SendMessage(hwndDlg, M_REFRESHENABLING, 0, 0);
+					if (selectedProxyType == PROXYTYPE_IE) enableServer = 0;
+					enableAuth = 1;
+					if (chkProxyAuth.IsChecked())
+						enableUser = enablePass = 1;
 				}
 			}
-			break;
-		case IDC_USEPROXY:
-			ChangeSettingIntByCheckbox(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, useProxy));
-			break;
-		case IDC_PROXYAUTH:
-			ChangeSettingIntByCheckbox(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, useProxyAuth));
-			break;
-		case IDC_PROXYDNS:
-			ChangeSettingIntByCheckbox(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, dnsThroughProxy));
-			break;
-		case IDC_SPECIFYPORTS:
-			ChangeSettingIntByCheckbox(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, specifyIncomingPorts));
-			break;
-		case IDC_SPECIFYPORTSO:
-			ChangeSettingIntByCheckbox(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, specifyOutgoingPorts));
-			break;
-		case IDC_ENABLEUPNP:
-			ChangeSettingIntByCheckbox(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, enableUPnP));
-			break;
-		case IDC_VALIDATESSL:
-			ChangeSettingIntByCheckbox(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, validateSSL));
-			break;
-		case IDC_PROXYHOST:
-			if (HIWORD(wParam) != EN_CHANGE || (HWND)lParam != GetFocus()) return 0;
-			ChangeSettingStringByEdit(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, szProxyServer));
-			break;
-		case IDC_PROXYPORT:
-			if (HIWORD(wParam) != EN_CHANGE || (HWND)lParam != GetFocus()) return 0;
-			{
-				int newValue = GetDlgItemInt(hwndDlg, LOWORD(wParam), nullptr, FALSE);
-				if (iUser == -1) {
-					for (auto &p : tempSettings)
-						if (!(p->flags & NUF_NOOPTIONS))
-							p->settings.wProxyPort = newValue;
-				}
-				else tempSettings[iUser]->settings.wProxyPort = newValue;
-			}
-			break;
-		case IDC_PROXYUSER:
-			if (HIWORD(wParam) != EN_CHANGE || (HWND)lParam != GetFocus()) return 0;
-			ChangeSettingStringByEdit(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, szProxyAuthUser));
-			break;
-		case IDC_PROXYPASS:
-			if (HIWORD(wParam) != EN_CHANGE || (HWND)lParam != GetFocus()) return 0;
-			ChangeSettingStringByEdit(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, szProxyAuthPassword));
-			break;
-		case IDC_PORTSRANGE:
-			if (HIWORD(wParam) != EN_CHANGE || (HWND)lParam != GetFocus()) return 0;
-			ChangeSettingStringByEdit(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, szIncomingPorts));
-			break;
-		case IDC_PORTSRANGEO:
-			if (HIWORD(wParam) != EN_CHANGE || (HWND)lParam != GetFocus()) return 0;
-			ChangeSettingStringByEdit(hwndDlg, LOWORD(wParam), iUser, offsetof(NETLIBUSERSETTINGS, szOutgoingPorts));
-			break;
+			
+			chkProxyAuth.Enable(enableAuth);
+			EnableWindow(GetDlgItem(m_hwnd, IDC_STATIC31), enableUser);
+			edtProxyUser.Enable(enableUser);
+			EnableWindow(GetDlgItem(m_hwnd, IDC_STATIC32), enablePass);
+			edtProxyPass.Enable(enablePass);
+			edtProxyHost.Enable(enableServer);
+			edtProxyPort.Enable(enableServer);
 		}
-		ShowWindow(GetDlgItem(hwndDlg, IDC_RECONNECTREQD), SW_SHOW);
-		SendMessage(GetParent(hwndDlg), PSM_CHANGED, 0, 0);
-		break;
+		else EnableMultipleControls(m_hwnd, useProxyControls, _countof(useProxyControls), FALSE);
+		EnableMultipleControls(m_hwnd, specifyPortsControls, _countof(specifyPortsControls), IsDlgButtonChecked(m_hwnd, IDC_SPECIFYPORTS) != BST_UNCHECKED);
+		EnableMultipleControls(m_hwnd, specifyOPortsControls, _countof(specifyOPortsControls), IsDlgButtonChecked(m_hwnd, IDC_SPECIFYPORTSO) != BST_UNCHECKED);
+	}
 
-	case WM_NOTIFY:
-		switch (((LPNMHDR)lParam)->idFrom) {
-		case 0:
-			switch (((LPNMHDR)lParam)->code) {
-			case PSN_APPLY:
-				for (auto &p : tempSettings)
-					NetlibSaveUserSettingsStruct(p->szSettingsModule, &p->settings);
-				return TRUE;
-			}
-			break;
-		}
-		break;
+	void OnChange() override
+	{
+		ShowWindow(GetDlgItem(m_hwnd, IDC_RECONNECTREQD), SW_SHOW);
+	}
 
-	case WM_DESTROY:
+	bool OnApply() override
+	{
+		for (auto &p : tempSettings)
+			NetlibSaveUserSettingsStruct(p->szSettingsModule, &p->settings);
+		return true;
+	}
+
+	void OnDestroy() override
+	{
 		for (auto &p : tempSettings) {
 			mir_free(p->szSettingsModule);
 			NetlibFreeUserSettingsStruct(&p->settings);
 			mir_free(p);
 		}
 		tempSettings.destroy();
-		break;
 	}
-	return FALSE;
-}
+
+	void onClick_Log(CCtrlButton *)
+	{
+		NetlibLogShowOptions(m_hwnd);
+	}
+
+	void onSelChanged_Users(CCtrlCombo *)
+	{
+		RefreshAll();
+	}
+
+	void onSelChanged_Proxy(CCtrlCombo *)
+	{
+		int newValue = cmbProxyType.GetCurData();
+
+		int iUser = cmbNetlibUsers.GetCurData();
+		if (iUser == -1) {
+			if (newValue == 0)
+				return;
+					
+			for (auto &p : tempSettings) {
+				if (p->flags & NUF_NOOPTIONS)
+					continue;
+				if (newValue == PROXYTYPE_HTTP && !(p->flags & NUF_HTTPCONNS))
+					p->settings.proxyType = PROXYTYPE_HTTPS;
+				else if (newValue == PROXYTYPE_HTTPS && p->flags & NUF_NOHTTPSOPTION)
+					p->settings.proxyType = PROXYTYPE_HTTP;
+				else p->settings.proxyType = newValue;
+			}
+			RefreshAll();
+		}
+		else {
+			tempSettings[iUser]->settings.proxyType = newValue;
+			RefreshEnabling();
+		}
+	}
+
+	void onChanged_UseProxy(CCtrlCheck *pCheck) {
+		ChangeSettingIntByCheckbox(pCheck, offsetof(NETLIBUSERSETTINGS, useProxy));
+	}
+
+	void onChanged_ProxyAuth(CCtrlCheck *pCheck) {
+		ChangeSettingIntByCheckbox(pCheck, offsetof(NETLIBUSERSETTINGS, useProxyAuth));
+	}
+
+	void onChanged_ProxyDns(CCtrlCheck *pCheck) {
+		ChangeSettingIntByCheckbox(pCheck, offsetof(NETLIBUSERSETTINGS, dnsThroughProxy));
+	}
+
+	void onChanged_SpecifyPorts(CCtrlCheck *pCheck) {
+		ChangeSettingIntByCheckbox(pCheck, offsetof(NETLIBUSERSETTINGS, specifyIncomingPorts));
+	}
+	
+	void onChanged_SpecifyPortsO(CCtrlCheck *pCheck) {
+		ChangeSettingIntByCheckbox(pCheck, offsetof(NETLIBUSERSETTINGS, specifyOutgoingPorts));
+	}
+
+	void onChanged_EnabledUPNP(CCtrlCheck *pCheck) {
+		ChangeSettingIntByCheckbox(pCheck, offsetof(NETLIBUSERSETTINGS, enableUPnP));
+	}
+
+	void onChanged_ValidateSsl(CCtrlCheck *pCheck) {
+		ChangeSettingIntByCheckbox(pCheck, offsetof(NETLIBUSERSETTINGS, validateSSL));
+	}
+
+	void onChanged_ProxyHost(CCtrlEdit *pEdit) {
+		ChangeSettingStringByEdit(pEdit, offsetof(NETLIBUSERSETTINGS, szProxyServer));
+	}
+			
+	void onChanged_ProxyPort(CCtrlEdit *pEdit)
+	{
+		int newValue = pEdit->GetInt();
+
+		int iUser = cmbNetlibUsers.GetCurData();
+		if (iUser == -1) {
+			for (auto &p : tempSettings)
+				if (!(p->flags & NUF_NOOPTIONS))
+					p->settings.wProxyPort = newValue;
+		}
+		else tempSettings[iUser]->settings.wProxyPort = newValue;
+	}
+
+	void onChanged_ProxyUser(CCtrlEdit *pEdit) {
+		ChangeSettingStringByEdit(pEdit, offsetof(NETLIBUSERSETTINGS, szProxyAuthUser));
+	}
+
+	void onChanged_ProxyPass(CCtrlEdit *pEdit) {
+		ChangeSettingStringByEdit(pEdit, offsetof(NETLIBUSERSETTINGS, szProxyAuthPassword));
+	}
+
+	void onChanged_PortsIn(CCtrlEdit *pEdit) {
+		ChangeSettingStringByEdit(pEdit, offsetof(NETLIBUSERSETTINGS, szIncomingPorts));
+	}
+
+	void onChanged_PortsOut(CCtrlEdit *pEdit) {
+		ChangeSettingStringByEdit(pEdit, offsetof(NETLIBUSERSETTINGS, szOutgoingPorts));
+	}
+};
 
 int NetlibOptInitialise(WPARAM wParam, LPARAM)
 {
@@ -506,11 +554,10 @@ int NetlibOptInitialise(WPARAM wParam, LPARAM)
 		return 0;
 
 	OPTIONSDIALOGPAGE odp = {};
-	odp.position = 900000000;
-	odp.pszTemplate = MAKEINTRESOURCEA(IDD_OPT_NETLIB);
-	odp.szTitle.a = LPGEN("Network");
-	odp.pfnDlgProc = DlgProcNetlibOpts;
 	odp.flags = ODPF_BOLDGROUPS;
+	odp.position = 900000000;
+	odp.szTitle.a = LPGEN("Network");
+	odp.pDialog = new CNetlibOptsDlg();
 	g_plugin.addOptions(wParam, &odp);
 	return 0;
 }
