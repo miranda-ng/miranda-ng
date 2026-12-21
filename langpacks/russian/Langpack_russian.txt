@@ -247,6 +247,14 @@ Authors: Yevgeny, YurasiK, Yury A. Marcinchick
 Загрузить с сайта Miranda NG
 [To default status icons]
 Значки по умолчанию
+[Dark theme mode]
+Тема приложения
+[Always dark ]
+Всегда тёмная
+[Always light]
+Всегда светлая
+[Disabled (native OS drawing)]
+Отключена (отрисовка средствами операционной системы)
 [Please restart Miranda NG for your changes to take effect.]
 Изменения вступят в силу после перезапуска программы.
 [Logging...]
@@ -1047,6 +1055,8 @@ Google Карты
 Цвет фона
 [Skins]
 Скины
+[Dark theme]
+Тёмная тема
 [Miranda is trying to upgrade your profile structure.\nIt cannot move profile %s to the new location %s\nBecause profile with this name already exists. Please resolve the issue manually.]
 Миранда пытается обновить структуру вашего профиля.\nНе удалось переместить профиль %s в новое расположение %s\nПрофиль с таким именем уже существует. Пожалуйста, решите этот вопрос вручную.
 [Miranda is trying to upgrade your profile structure.\nIt cannot move profile %s to the new location %s automatically\nMost likely this is due to insufficient privileges. Please move profile manually.]
@@ -7496,7 +7506,7 @@ utf8:'%s'
 ;============================================================
 ;  File: Console.dll
 ;  Plugin: Console
-;  Version: 0.0.7.4
+;  Version: 0.0.7.5
 ;  Authors: Bio
 ;============================================================
 [Console log window for Miranda.]
@@ -7543,6 +7553,10 @@ utf8:'%s'
 Пауза журналирования во всех вкладках
 [Close tab (Ctrl+W)]
 Закрыть вкладку (Ctrl+W)
+[Match case]
+Учитывать регистр
+[Filter]
+Фильтр
 [*** Console started ***]
 *** Консоль запущена ***
 [*** Console paused ***]
@@ -34146,10 +34160,10 @@ URL:
 Имя устройства:
 [Do not open chat windows on creation]
 Не открывать окна комнат чата при создании
-[Use BBCode]
-Использовать BBCode
 [Log out]
 Выйти
+[Use BBCode]
+Использовать BBCode
 [Invite users]
 Пригласить пользователей
 [Choose a user]
@@ -34176,6 +34190,8 @@ URL:
 Звонок завершён
 [WhatsApp (HTTP)]
 WhatsApp (HTTP)
+[Link]
+Ссылка
 [Do you really want to log out from account? You will have to link your devices again.]
 Уверены, что хотите выйти из учётной записи? Вам придётся связать устройства заново.
 [Network]
@@ -34194,6 +34210,22 @@ WhatsApp (HTTP)
 Уведомления об ошибках %s
 [Errors]
 Ошибки
+[Photo]
+Фото
+[Video]
+Видео
+[Voice message]
+Голосовое сообщение
+[Audio]
+Аудио
+[Document]
+Документ
+[Sticker]
+Стикер
+[Location]
+Место
+[Contact]
+Контакт
 #muuid {2ff96c84-b0b5-470e-bbf9-907b9f3f5d2f}
 ;============================================================
 ;  File: WhenWasIt.dll
