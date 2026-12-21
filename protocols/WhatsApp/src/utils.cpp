@@ -730,24 +730,24 @@ static bool GetMediaInfo(const Wa__Message *pMessage, WAMediaInfo &mi, int iDept
 		if (pWrap && pWrap->message)
 			return GetMediaInfo(pWrap->message, mi, iDepth + 1);
 
-	if (auto *p = pMessage->imagemessage) {
-		MEDIA_INFO(p, "Image", "IMG");
-		mi.pszCaption = p->caption;
+	if (auto *pImage = pMessage->imagemessage) {
+		MEDIA_INFO(pImage, "Image", "IMG");
+		mi.pszCaption = pImage->caption;
 	}
-	else if (auto *p = pMessage->videomessage) {
-		MEDIA_INFO(p, "Video", "VID");
-		mi.pszCaption = p->caption;
+	else if (auto *pVideo = pMessage->videomessage) {
+		MEDIA_INFO(pVideo, "Video", "VID");
+		mi.pszCaption = pVideo->caption;
 	}
-	else if (auto *p = pMessage->audiomessage) {
-		MEDIA_INFO(p, "Audio", p->ptt ? "PTT" : "AUD");
+	else if (auto *pAudio = pMessage->audiomessage) {
+		MEDIA_INFO(pAudio, "Audio", pAudio->ptt ? "PTT" : "AUD");
 	}
-	else if (auto *p = pMessage->documentmessage) {
-		MEDIA_INFO(p, "Document", "DOC");
-		mi.pszCaption = p->caption;
-		mi.pszFileName = mir_strlen(p->filename) ? p->filename : p->title;
+	else if (auto *pDocument = pMessage->documentmessage) {
+		MEDIA_INFO(pDocument, "Document", "DOC");
+		mi.pszCaption = pDocument->caption;
+		mi.pszFileName = mir_strlen(pDocument->filename) ? pDocument->filename : pDocument->title;
 	}
-	else if (auto *p = pMessage->stickermessage) {
-		MEDIA_INFO(p, "Image", "STK");
+	else if (auto *pSticker = pMessage->stickermessage) {
+		MEDIA_INFO(pSticker, "Image", "STK");
 	}
 	else return false;
 
