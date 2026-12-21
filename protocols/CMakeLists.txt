@@ -10,5 +10,6 @@ add_subdirectory(Odnoklassniki)
 #add_subdirectory(Sametime)
 add_subdirectory(Max)
 add_subdirectory(Steam)
+#add_subdirectory(Threema)  # requires Rust + protoc, see protocols/Threema/README.md
 #add_subdirectory(Tox)
 #add_subdirectory(VKontakte)
