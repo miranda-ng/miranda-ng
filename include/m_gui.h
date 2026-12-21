@@ -1158,6 +1158,7 @@ public:
 	int        AddItem(const wchar_t *text, int iIcon, LPARAM lParam = 0, int iGroupId = -1);
 	void       SetItem(int iItem, int iSubItem, const wchar_t *text, int iIcon = -1);
 	LPARAM     GetItemData(int iItem) const;
+	void       AdjustWidth();
 
 	// Events
 	struct TEventInfo {

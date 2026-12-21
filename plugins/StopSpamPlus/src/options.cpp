@@ -120,13 +120,16 @@ public:
 		m_accounts.SetExtendedListViewStyle(LVS_EX_FULLROWSELECT | LVS_EX_CHECKBOXES);
 		m_accounts.DeleteAllItems();
 
-		LVCOLUMN lvc = {};
+		RECT rc;
+		GetClientRect(m_accounts.GetHwnd(), &rc);
+
+		LVCOLUMN lvc{};
 		lvc.mask = LVCF_WIDTH;
 		lvc.fmt = LVCFMT_IMAGE | LVCFMT_LEFT;
-		lvc.cx = 250;
+		lvc.cx = rc.right;
 		m_accounts.InsertColumn(0, &lvc);
 
-		LVITEM item = { 0 };
+		LVITEM item{};
 		item.mask = LVIF_TEXT | LVIF_PARAM;
 		item.iItem = 1000;
 
@@ -139,6 +142,8 @@ public:
 			int idx = m_accounts.InsertItem(&item);
 			m_accounts.SetCheckState(idx, !g_plugin.ProtoDisabled(pa->szModuleName));
 		}
+
+		m_accounts.AdjustWidth();
 		return true;
 	}
 

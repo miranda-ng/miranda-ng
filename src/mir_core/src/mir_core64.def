@@ -1606,3 +1606,4 @@ g_hevEventSetJson @1830 NONAME
 g_hevMarkedRead @1831 NONAME
 g_hevSettingChanged @1832 NONAME
 ?iDarkMode@Skin@@3V?$CMOption@E@@A @1833 NONAME
+?AdjustWidth@CCtrlListView@@QEAAXXZ @1834 NONAME

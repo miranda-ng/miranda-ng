@@ -157,6 +157,7 @@ class CJabberMucJidListDlg : public CJabberDlgBase
 		lvi.iImage = 1;
 		m_list.InsertItem(&lvi);
 
+		m_list.AdjustWidth();
 		m_list.SetDraw(true);
 		RedrawWindow(m_list.GetHwnd(), nullptr, nullptr, RDW_INVALIDATE);
 	}

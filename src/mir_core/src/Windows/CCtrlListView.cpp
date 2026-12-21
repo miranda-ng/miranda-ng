@@ -158,6 +158,25 @@ int CCtrlListView::AddItem(const wchar_t *text, int iIcon, LPARAM lParam, int iG
 	return InsertItem(&lvi);
 }
 
+void CCtrlListView::AdjustWidth()
+{
+	SCROLLBARINFO sbi{};
+	sbi.cbSize = sizeof(sbi);
+	GetScrollBarInfo(m_hwnd, OBJID_VSCROLL, &sbi);
+	if (sbi.rgstate[0] & STATE_SYSTEM_INVISIBLE)
+		return;
+
+	HWND hwndHeader = GetHeader();
+	int iColCount = (int)::SendMessage(hwndHeader, HDM_GETITEMCOUNT, 0, 0L);
+	if (iColCount == 0)
+		return;
+
+	iColCount--;
+	int iWidth = GetColumnWidth(iColCount);
+	iWidth -= GetSystemMetrics(SM_CXVSCROLL);
+	SetColumnWidth(iColCount, iWidth);
+}
+
 void CCtrlListView::SetItem(int iItem, int iSubItem, const wchar_t *text, int iIcon)
 {
 	LVITEM lvi = {};

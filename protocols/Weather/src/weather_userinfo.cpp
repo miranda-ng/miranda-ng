@@ -98,7 +98,7 @@ public:
 			lvc.pszText = TranslateT("Variable");
 			m_list.InsertColumn(0, &lvc);
 
-			lvc.cx = aRect.right - LIST_COLUMN - GetSystemMetrics(SM_CXVSCROLL) - 3;
+			lvc.cx = aRect.right - LIST_COLUMN;
 			lvc.pszText = TranslateT("Information");
 			m_list.InsertColumn(1, &lvc);
 
@@ -189,6 +189,8 @@ public:
 			lvi.pszText = wszText.GetBuffer();
 			m_list.SetItemText(lvi.iItem, 1, wszText);
 		}
+
+		m_list.AdjustWidth();
 
 		// set icons
 		HICON hIcon = m_proto->GetStatusIconBig(hContact);

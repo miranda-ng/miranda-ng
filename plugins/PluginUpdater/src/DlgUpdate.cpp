@@ -256,7 +256,7 @@ public:
 
 		lvc.iSubItem = 1;
 		lvc.pszText = TranslateT("State");
-		lvc.cx = 120 - GetSystemMetrics(SM_CXVSCROLL); // width of column in pixels
+		lvc.cx = 120; // width of column in pixels
 		m_list.InsertColumn(1, &lvc);
 
 		// enumerate plugins, fill in list
@@ -290,6 +290,8 @@ public:
 
 			m_list.SetItemText(lvI.iItem, 1, it->bDeleteOnly ? TranslateT("Deprecated!") : TranslateT("Update found!"));
 		}
+
+		m_list.AdjustWidth();
 
 		if (enableOk)
 			btnOk.Enable();

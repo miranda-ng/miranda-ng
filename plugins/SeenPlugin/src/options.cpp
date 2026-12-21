@@ -261,7 +261,7 @@ public:
 		LVCOLUMN lvc = {};
 		lvc.mask = LVCF_FMT | LVCF_WIDTH;
 		lvc.fmt = LVCFMT_IMAGE | LVCFMT_LEFT;
-		lvc.cx = 120;
+		lvc.cx = rc.right;
 		protocols.InsertColumn(0, &lvc);
 
 		for (auto &pa : Accounts()) {
@@ -272,6 +272,8 @@ public:
 			if (IsWatchedProtocol(pa->szModuleName))
 				protocols.SetCheckState(idx, true);
 		}
+
+		protocols.AdjustWidth();
 		return true;
 	}
 
