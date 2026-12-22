@@ -716,8 +716,11 @@ void WhatsAppProto::OnStreamError(const WANode &node)
 
 void WhatsAppProto::OnSuccess(const WANode &node)
 {
+	// Refresh the account LID even when its contact was already loaded from cache.
+	WAJid ownLid(node.getAttr("lid"));
+	m_szOwnLid = ownLid.user;
+
 	if (!m_ownContact) {
-		WAJid ownLid(node.getAttr("lid"));
 		if (auto *pUser = FindUser(ownLid.user))
 			m_ownContact = pUser->hContact;
 		else {

@@ -33,6 +33,23 @@ void WhatsAppProto::OnReceiveMessage(const WANode &node)
 	WAJid jid(msgFrom);
 	CMStringA szAuthor, szChatId;
 	bool bLidSender = isLidUser(msgFrom) || isHostedLiUser(msgFrom);
+	// Linked devices may use a device-qualified phone JID or the account's LID.
+	auto isOwnJid = [this](const char *address) {
+		if (!address || !*address)
+			return false;
+
+		WAJid candidate(address), own(m_szJid);
+		if (candidate.user.IsEmpty())
+			return false;
+		if (candidate.isUser())
+			return candidate.user == own.user && own.isUser();
+		if (candidate.server == "lid" || candidate.server == "hosted.lid")
+			return !m_szOwnLid.IsEmpty() && candidate.user == m_szOwnLid;
+		return false;
+	};
+	bool bFromMe = isOwnJid(msgFrom) || isOwnJid(node.getAttr("sender_pn"));
+	if (participant)
+		bFromMe = bFromMe || isOwnJid(participant) || isOwnJid(node.getAttr("participant_pn"));
 
 	if (node.getAttr("offline"))
 		type.bOffline = true;
@@ -40,7 +57,7 @@ void WhatsAppProto::OnReceiveMessage(const WANode &node)
 	// message from one user to another
 	if (jid.isUser() || bLidSender) {
 		if (recipient) {
-			if (m_szJid != msgFrom) {
+			if (!bFromMe) {
 				debugLogA("strange message: with recipient, but not from me");
 				SendAck(node);
 				return;
@@ -77,15 +94,14 @@ void WhatsAppProto::OnReceiveMessage(const WANode &node)
 			return;
 		}
 
-		bool bIsMe = m_szJid == participant;
 		if (jid.isStatusBroadcast()) {
-			if (bIsMe)
+			if (bFromMe)
 				type.bDirectStatus = true;
 			else
 				type.bOtherStatus = true;
 		}
 		else {
-			if (bIsMe)
+			if (bFromMe)
 				type.bPeerBroadcast = true;
 			else
 				type.bOtherBroadcast = true;
@@ -98,10 +114,6 @@ void WhatsAppProto::OnReceiveMessage(const WANode &node)
 		SendAck(node);
 		return;
 	}
-
-	bool bFromMe = (m_szJid == msgFrom);
-	if (!bFromMe && participant)
-		bFromMe = m_szJid == participant;
 
 	// send ack
 	Wa__MessageKey key;
@@ -184,10 +196,22 @@ void WhatsAppProto::OnReceiveMessage(const WANode &node)
 			if (!encMsg)
 				throw "Invalid decoded message";
 
-			if (encMsg->devicesentmessage)
-				msg.message = encMsg->devicesentmessage->message;
-			else
-				msg.message = encMsg;
+			CMStringA szMessageChatId;
+			key.remotejid = szChatId.GetBuffer();
+			if (encMsg->devicesentmessage) {
+				auto *sent = encMsg->devicesentmessage;
+				if (!sent->message)
+					throw "Device-sent message has no content";
+				msg.message = sent->message;
+				// Without a stanza recipient, the wrapper identifies the destination chat.
+				if (type.bPrivateChat && bFromMe && !recipient) {
+					if (!sent->destinationjid || !*sent->destinationjid)
+						throw "Device-sent message has no destination";
+					szMessageChatId = sent->destinationjid;
+					key.remotejid = szMessageChatId.GetBuffer();
+				}
+			}
+			else msg.message = encMsg;
 
 			if (encMsg->senderkeydistributionmessage)
 				m_signalStore->processSenderKeyMessage(szAuthor, encMsg->senderkeydistributionmessage);
@@ -201,15 +225,15 @@ void WhatsAppProto::OnReceiveMessage(const WANode &node)
 			else if (bFromMe) {
 				// message was sent by me from a different device
 				pszReceiptType = "sender";
-				if (WAJid(szChatId).isUser())
+				if (type.bPrivateChat)
 					pszReceiptTo = szAuthor;
 			}
 			else if (!m_ws)
 				pszReceiptType = "inactive";
 
-			SendReceipt(szChatId, pszReceiptTo, msgId, pszReceiptType);
+			SendReceipt(key.remotejid, pszReceiptTo, msgId, pszReceiptType);
 			if (bHasSync)
-				SendReceipt(szChatId, pszReceiptTo, msgId, "hist_sync");
+				SendReceipt(key.remotejid, pszReceiptTo, msgId, "hist_sync");
 		}
 		catch (const char *pszError) {
 			debugLogA("Message decryption failed with error: %s", pszError);

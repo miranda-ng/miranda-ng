@@ -299,7 +299,8 @@ void WhatsAppProto::SendReceipt(const char *pszTo, const char *pszParticipant, c
 	if (!mir_strcmp(pszType, "read") || !mir_strcmp(pszType, "read-self"))
 		receipt << INT_PARAM("t", time(0));
 
-	if (!mir_strcmp(pszType, "sender") && WAJid(pszTo).isUser())
+	// Sender receipts for private chats address the sending device and name the chat as recipient.
+	if (!mir_strcmp(pszType, "sender") && (WAJid(pszTo).isUser() || isLidUser(pszTo) || isHostedLiUser(pszTo)))
 		receipt << CHAR_PARAM("to", pszParticipant) << CHAR_PARAM("recipient", pszTo);
 	else {
 		receipt << CHAR_PARAM("to", pszTo);
