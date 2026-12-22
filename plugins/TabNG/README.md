@@ -63,6 +63,7 @@ title bar need Windows 10, rounded window corners Windows 11.
 | Sending | Like TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s timeout |
 | Events | `ME_DB_EVENT_ADDED/EDITED/DELETED/DELIVERED`, `ME_PROTO_CONTACTISTYPING`, `ME_PROTO_ACK`, `RemoteRead` setting (read receipt), status changes, avatar changes – all forwarded to the UI thread with `PostMessage` |
 | No window open | Sound + flashing icon in the contact list (`Srmm_AddEvent`), opened via `MS_MSG_READMESSAGE`; optional automatic opening |
+| Hidden groups | Incoming events do not automatically open hidden group contacts. Already-open sessions still update; the core may unhide a group on a highlight. |
 | Metacontacts | Events of subcontacts are assigned to the metacontact |
 | Colour scheme | Light / dark / same as Windows (switches live with the system setting) |
 | Options | *Options → Message sessions → TabNG*: colour scheme, font size, seconds, Enter sends, open automatically, replace text smileys, number of loaded messages |

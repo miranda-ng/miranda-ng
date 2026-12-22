@@ -111,6 +111,7 @@ struct CMPlugin : public PLUGIN<CMPlugin>
 #define WM_NG_ERROR         (WM_NG_FIRST + 12) // wParam = notice only, lParam = wchar_t* text (mir_free)
 #define WM_NG_MEDIA         (WM_NG_FIRST + 13) // lParam = MediaResult* (freed by the receiver)
 #define WM_NG_AUDIO         (WM_NG_FIRST + 14) // wParam = MF_MEDIA_ENGINE_EVENT, lParam = HRESULT on error
+#define WM_NG_HIDDENGROUPEVENT (WM_NG_FIRST + 15) // wParam = hContact, lParam = hDbEvent
 
 struct NgAck
 {

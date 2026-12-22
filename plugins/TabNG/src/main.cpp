@@ -116,9 +116,11 @@ static LRESULT DispatcherImpl(void*, HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 
 	switch (msg) {
 	case WM_NG_EVENTADDED:
+	case WM_NG_HIDDENGROUPEVENT:
 		if (FindSessionForContact(hContact))
 			pWnd->OnEventAdded(hContact, (MEVENT)lParam);
-		else if (hContact != 0)
+		else if (msg == WM_NG_EVENTADDED && hContact != 0 &&
+			(!Contact::IsGroupChat(hContact) || !Contact::IsHidden(hContact)))
 			HandleEventWithoutSession(hContact, (MEVENT)lParam);
 		return 0;
 
@@ -224,7 +226,10 @@ static LRESULT CALLBACK DispatcherWndProc(HWND hwnd, UINT msg, WPARAM wParam, LP
 
 static int OnDbEventAdded(WPARAM hContact, LPARAM hEvent)
 {
-	PostMessage(g_hwndDispatcher, WM_NG_EVENTADDED, hContact, hEvent);
+	// The core may unhide a group on a highlight after this hook runs.
+	UINT msg = (hContact && Contact::IsGroupChat(hContact) && Contact::IsHidden(hContact))
+		? WM_NG_HIDDENGROUPEVENT : WM_NG_EVENTADDED;
+	PostMessage(g_hwndDispatcher, msg, hContact, hEvent);
 	return 0;
 }
 
