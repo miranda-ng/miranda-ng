@@ -299,10 +299,8 @@ INT_PTR CALLBACK DlgProcFileExists(HWND hwndDlg, UINT msg, WPARAM wParam, LPARAM
 					ofn.lpstrFile = str;
 					ofn.nMaxFile = _countof(str);
 					ofn.nMaxFileTitle = MAX_PATH;
-					if (!GetSaveFileName(&ofn)) {
-						delete pfr;
+					if (!GetSaveFileName(&ofn))
 						return FALSE;
-					}
 
 					pfr->szFilename = mir_wstrdup(str);
 					pfr->action = FILERESUME_RENAME;
