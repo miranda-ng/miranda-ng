@@ -61,6 +61,7 @@ title bar need Windows 10, rounded window corners Windows 11.
 | Input | Rounded field, grows up to 6 lines, placeholder text, smiley button, send button, draft per chat (kept in the DB across restarts), typing notification to the protocol |
 | Smileys | Text smileys such as `:)`, `:-D`, `;)`, `<3` are replaced by emoji while typing; the smiley button opens an emoji picker (see below) |
 | Sending | Like TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s timeout |
+| File sending | Drop one or more files (not folders) onto the active chat's header, log or input to open the standard file-send dialog; protocol and online status permitting |
 | Events | `ME_DB_EVENT_ADDED/EDITED/DELETED/DELIVERED`, `ME_PROTO_CONTACTISTYPING`, `ME_PROTO_ACK`, `RemoteRead` setting (read receipt), status changes, avatar changes – all forwarded to the UI thread with `PostMessage` |
 | No window open | Sound + flashing icon in the contact list (`Srmm_AddEvent`), opened via `MS_MSG_READMESSAGE`; optional automatic opening |
 | Hidden groups | Incoming events do not automatically open hidden group contacts. Already-open sessions still update; the core may unhide a group on a highlight. |
@@ -241,7 +242,7 @@ deliberately not caught.
    reply in the Threema format is not implemented yet.
 4. **Protocols without ACK** (`SMODE_NOACK` in TabSRMM, `PSS_MESSAGE` returning 0):
    behaviour to be clarified, currently the timeout applies.
-5. **SmileyAdd packs** (custom smiley images), emoji search and skin tones, **sending files** (drag & drop, paper clip),
+5. **SmileyAdd packs** (custom smiley images), emoji search and skin tones, a **file attachment button**,
    **replies/reactions** (`szReplyId`, `ME_DB_EVENT_REACTION`), **editing/deleting** own
    messages, animated GIFs, video previews, helper process for decoding.
 6. **SRMM button bar** (`Srmm_GetNthButton`) and **status icons** of other plugins,

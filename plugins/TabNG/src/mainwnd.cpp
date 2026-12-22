@@ -11,6 +11,16 @@
 static const wchar_t MAINWND_CLASS[] = L"TabNG_Main";
 static CMainWindow *g_pInstance = nullptr;
 
+static LRESULT CALLBACK FileDropSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR dwRef)
+{
+	if (msg == WM_DROPFILES)
+		return SendMessageW((HWND)dwRef, msg, wParam, lParam);
+
+	if (msg == WM_NCDESTROY)
+		RemoveWindowSubclass(hwnd, FileDropSubclassProc, 0);
+	return DefSubclassProc(hwnd, msg, wParam, lParam);
+}
+
 /////////////////////////////////////////////////////////////////////////////////////////
 // Instance management
 
@@ -85,6 +95,14 @@ bool CMainWindow::Create()
 	// every failing part reports its own error
 	if (!m_list.Init(m_hwnd) || !m_header.Create(m_hwnd) || !m_view.Create(m_hwnd) || !m_composer.Init(m_hwnd))
 		return false;
+
+	HWND targets[] = { m_header.GetHwnd(), m_view.GetHwnd(), m_composer.GetHwnd(), m_composer.GetEditHwnd() };
+	for (HWND hwnd : targets) {
+		if (!SetWindowSubclass(hwnd, FileDropSubclassProc, 0, (DWORD_PTR)m_hwnd)) {
+			ReportError(TranslateT("TabNG: file drag and drop could not be enabled."));
+			return false;
+		}
+	}
 
 	Theme_ApplyToWindow(m_hwnd);
 	Utils_RestoreWindowPosition(m_hwnd, 0, MODULENAME, "main");
@@ -204,6 +222,7 @@ void CMainWindow::Activate(ChatSession *pSession)
 	m_pActive = pSession;
 	m_view.SetSession(pSession);
 	m_header.Invalidate();
+	SetFileDropEnabled(pSession != nullptr);
 
 	if (pSession) {
 		m_composer.SetText(pSession->wszDraft);
@@ -262,6 +281,73 @@ void CMainWindow::SwitchSession(int iDir)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Actions
+
+void CMainWindow::SetFileDropEnabled(bool bEnabled)
+{
+	HWND targets[] = { m_header.GetHwnd(), m_view.GetHwnd(), m_composer.GetHwnd(), m_composer.GetEditHwnd() };
+	for (HWND hwnd : targets)
+		DragAcceptFiles(hwnd, bEnabled);
+}
+
+void CMainWindow::OnFileDrop(HDROP hDrop)
+{
+	std::unique_ptr<std::remove_pointer<HDROP>::type, decltype(&DragFinish)> drop(hDrop, DragFinish);
+	if (m_pActive == nullptr) {
+		ReportNotice(TranslateT("Select a chat before dropping files."));
+		return;
+	}
+
+	MCONTACT hContact = m_pActive->hContact;
+	char *szProto = Proto_GetBaseAccountName(hContact);
+	if (szProto == nullptr || !(CallProtoService(szProto, PS_GETCAPS, PFLAGNUM_1, 0) & PF1_FILESEND)) {
+		ReportNotice(TranslateT("The protocol of this contact cannot send files."));
+		return;
+	}
+	if (Proto_GetStatus(szProto) == ID_STATUS_OFFLINE ||
+		(Contact::GetStatus(hContact, szProto) == ID_STATUS_OFFLINE && !(CallProtoService(szProto, PS_GETCAPS, PFLAGNUM_4, 0) & PF4_OFFLINEFILES))) {
+		ReportNotice(TranslateT("Files cannot be sent while the contact or your account is offline."));
+		return;
+	}
+
+	UINT count = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
+	if (count == 0) {
+		ReportError(TranslateT("TabNG: the dropped files could not be read."));
+		return;
+	}
+
+	std::vector<std::vector<wchar_t>> paths;
+	paths.reserve(count);
+	for (UINT i = 0; i < count; ++i) {
+		UINT length = DragQueryFileW(hDrop, i, nullptr, 0);
+		if (length == 0) {
+			ReportError(TranslateT("TabNG: the dropped files could not be read."));
+			return;
+		}
+		paths.emplace_back(length + 1);
+		if (DragQueryFileW(hDrop, i, paths.back().data(), length + 1) != length) {
+			ReportError(TranslateT("TabNG: the dropped files could not be read."));
+			return;
+		}
+		DWORD attributes = GetFileAttributesW(paths.back().data());
+		if (attributes == INVALID_FILE_ATTRIBUTES) {
+			ReportError(TranslateT("TabNG: a dropped file could not be accessed."));
+			return;
+		}
+		if (attributes & FILE_ATTRIBUTE_DIRECTORY) {
+			ReportNotice(TranslateT("Please drop files rather than folders."));
+			return;
+		}
+	}
+
+	std::vector<wchar_t*> files;
+	files.reserve(paths.size() + 1);
+	for (auto &path : paths)
+		files.push_back(path.data());
+	files.push_back(nullptr);
+	drop.reset();
+	if (!File::Send(hContact, files.data()))
+		ReportError(TranslateT("TabNG: the file send dialog could not be opened."));
+}
 
 void CMainWindow::SendText(const wchar_t *pwszText)
 {
@@ -475,6 +561,10 @@ LRESULT CMainWindow::GuardedWndProc(void *ctx, HWND hwnd, UINT msg, WPARAM wPara
 LRESULT CMainWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 {
 	switch (msg) {
+	case WM_DROPFILES:
+		OnFileDrop((HDROP)wParam);
+		return 0;
+
 	case WM_SIZE:
 		Layout();
 		return 0;
