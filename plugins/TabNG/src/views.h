@@ -285,6 +285,7 @@ public:
 
 	bool Init(HWND hwndParent);
 	void ApplyTheme();
+	HWND GetEditHwnd() const { return m_hwndEdit; }
 
 	CMStringW GetText() const;
 	void SetText(const wchar_t *pwszText);

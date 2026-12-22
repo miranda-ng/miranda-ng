@@ -161,6 +161,20 @@ TabNG: Das interne Verteilerfenster konnte nicht erstellt werden (Fehler %u). Ei
 TabNG: Das Nachrichtenfenster konnte nicht geöffnet werden. Details stehen in den vorherigen Meldungen bzw. im Protokoll.
 [TabNG: the main window could not be created (error %u).]
 TabNG: Das Hauptfenster konnte nicht erstellt werden (Fehler %u).
+[TabNG: file drag and drop could not be enabled.]
+TabNG: Das Ablegen von Dateien konnte nicht aktiviert werden.
+[Select a chat before dropping files.]
+Wähle einen Chat, bevor du Dateien ablegst.
+[Files cannot be sent while the contact or your account is offline.]
+Dateien können nicht gesendet werden, solange der Kontakt oder dein Konto offline ist.
+[TabNG: the dropped files could not be read.]
+TabNG: Die abgelegten Dateien konnten nicht gelesen werden.
+[TabNG: a dropped file could not be accessed.]
+TabNG: Auf eine abgelegte Datei konnte nicht zugegriffen werden.
+[Please drop files rather than folders.]
+Bitte lege Dateien statt Ordnern ab.
+[TabNG: the file send dialog could not be opened.]
+TabNG: Der Dialog zum Senden von Dateien konnte nicht geöffnet werden.
 ;file \plugins\TabNG\src\media.cpp
 [The Windows imaging component is not available.]
 Die Windows-Bildkomponente ist nicht verfügbar.

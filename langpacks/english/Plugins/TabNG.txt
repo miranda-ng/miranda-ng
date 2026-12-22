@@ -89,6 +89,13 @@
 ;file \plugins\TabNG\src\mainwnd.cpp
 [TabNG: the message window could not be opened. See the previous messages or the log for details.]
 [TabNG: the main window could not be created (error %u).]
+[TabNG: file drag and drop could not be enabled.]
+[Select a chat before dropping files.]
+[Files cannot be sent while the contact or your account is offline.]
+[TabNG: the dropped files could not be read.]
+[TabNG: a dropped file could not be accessed.]
+[Please drop files rather than folders.]
+[TabNG: the file send dialog could not be opened.]
 ;file \plugins\TabNG\src\media.cpp
 [The Windows imaging component is not available.]
 [The image could not be read.]

@@ -27,6 +27,8 @@ class CMainWindow
 
 	CMainWindow() = default;
 	bool Create();
+	void SetFileDropEnabled(bool bEnabled);
+	void OnFileDrop(HDROP hDrop);
 
 	int  SidebarWidthPx() const;
 

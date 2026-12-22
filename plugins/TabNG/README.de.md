@@ -61,6 +61,7 @@ Titelleiste ab Windows 10, abgerundete Fensterecken ab Windows 11.
 | Eingabe | Abgerundetes Feld, wächst bis 6 Zeilen, Platzhaltertext, Smiley-Knopf, Sende-Knopf, Entwurf je Chat (auch über Neustarts in der DB), Tipp-Benachrichtigung an das Protokoll |
 | Smileys | Text-Smileys wie `:)`, `:-D`, `;)`, `<3` werden beim Tippen durch Emoji ersetzt; der Smiley-Knopf öffnet eine Emoji-Auswahl (siehe unten) |
 | Senden | Wie TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s Zeitüberschreitung |
+| Dateien senden | Eine oder mehrere Dateien (keine Ordner) auf Kopfzeile, Verlauf oder Eingabe des aktiven Chats ziehen öffnet den üblichen Datei-Sendedialog, sofern Protokoll und Online-Status dies erlauben |
 | Ereignisse | `ME_DB_EVENT_ADDED/EDITED/DELETED/DELIVERED`, `ME_PROTO_CONTACTISTYPING`, `ME_PROTO_ACK`, `RemoteRead`-Einstellung (Lesebestätigung), Statuswechsel, Avatarwechsel – alle per `PostMessage` in den UI-Thread |
 | Ohne offenes Fenster | Ton + blinkendes Symbol in der Kontaktliste (`Srmm_AddEvent`), Öffnen über `MS_MSG_READMESSAGE`; optional automatisches Öffnen |
 | Ausgeblendete Gruppen | Eingehende Ereignisse öffnen ausgeblendete Gruppenkontakte nicht automatisch. Bereits offene Sitzungen werden weiter aktualisiert; bei einer Hervorhebung kann der Kern die Gruppe wieder einblenden. |
@@ -244,7 +245,7 @@ Stapelüberläufe und Haltepunkte werden bewusst nicht abgefangen.
    im Threema-Format zu senden ist noch nicht umgesetzt.
 4. **Protokolle ohne ACK** (`SMODE_NOACK` in TabSRMM, Rückgabe 0 von `PSS_MESSAGE`):
    Verhalten klären, aktuell greift die Zeitüberschreitung.
-5. **SmileyAdd-Pakete** (eigene Smiley-Bilder), Emoji-Suche und Hautfarben, **Dateien senden** (Drag & Drop, Büroklammer),
+5. **SmileyAdd-Pakete** (eigene Smiley-Bilder), Emoji-Suche und Hautfarben, **Büroklammer-Knopf** für Dateien,
    **Antworten/Reaktionen** (`szReplyId`, `ME_DB_EVENT_REACTION`), **Bearbeiten/Löschen**
    eigener Nachrichten, animierte GIFs, Video-Vorschau, Hilfsprozess für das Dekodieren.
 6. **SRMM-Knopfleiste** (`Srmm_GetNthButton`) und **Statussymbole** anderer Plugins,
