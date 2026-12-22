@@ -165,7 +165,7 @@ void CGlobals::reloadSettings(bool fReloadSkins)
 	Utils::ReadContainerSettingsFromDB(0, &globalContainerSettings);
 	globalContainerSettings.fPrivate = false;
 	if (fReloadSkins)
-		Skin->setupAeroSkins();
+		g_pSkin->setupAeroSkins();
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////
@@ -218,7 +218,7 @@ int CGlobals::ModulesLoaded(WPARAM, LPARAM)
 {
 	M.configureCustomFolders();
 
-	Skin->Init(true);
+	g_pSkin->Init(true);
 	CSkin::initAeroEffect();
 
 	for (auto &it: PluginConfig.g_buttonBarIcons)

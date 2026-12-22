@@ -13,18 +13,25 @@ namespace litehtml
 {
 
     bool litehtml::background::get_layer(int idx, position pos, const element* el,
-                                         const std::shared_ptr<render_item>& ri, background_layer& layer) const
+                                         const std::shared_ptr<render_item>& ri, background_layer& layer,
+                                         const position* box_override) const
     {
         if(idx < 0 || idx >= get_layers_number())
         {
             return false;
         }
 
-        position content_box  = pos;
-        position padding_box  = pos;
-        padding_box          += ri->get_paddings();
-        position border_box   = padding_box;
-        border_box           += ri->get_borders();
+        position content_box = box_override ? *box_override : pos;
+        position padding_box = content_box;
+        if(!box_override)
+        {
+            padding_box += ri->get_paddings();
+        }
+        position border_box = padding_box;
+        if(!box_override)
+        {
+            border_box += ri->get_borders();
+        }
 
         layer.border_radius = el->css().get_borders().radius.calc_percents(border_box.width, border_box.height);
         layer.border_box    = border_box;
@@ -96,8 +103,7 @@ namespace litehtml
             if(image_layer)
             {
                 litehtml::size img_size;
-                el->get_document()->container()->get_image_size(image_layer->url.c_str(), image_layer->base_url.c_str(),
-                                                                img_size);
+                el->get_document()->container()->get_image_size(image_layer->image_id, img_size);
                 if(img_size.width != 0_px && img_size.height != 0_px)
                 {
                     litehtml::size img_new_sz    = img_size;
@@ -178,11 +184,10 @@ namespace litehtml
     {
         if(idx >= 0 && idx < static_cast<int>(m_image.size()))
         {
-            if(m_image[idx].type == image::type_url)
+            if(m_image[idx].type == image::type_url && m_image[idx].image_id)
             {
                 auto ret      = std::make_unique<background_layer::image>();
-                ret->url      = m_image[idx].url;
-                ret->base_url = m_baseurl;
+                ret->image_id = *m_image[idx].image_id;
                 return ret;
             }
         }
@@ -577,6 +582,30 @@ namespace litehtml
         {
             ret->radius.y =
                 static_cast<float>(m_image[idx].m_gradient.radial_radius_y.calc_percent(layer.origin_box.height));
+        } else if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
+        {
+            ret->radius.y = ret->radius.x;
+        }
+
+        // Degenerate ending shapes are rendered as if the zero radius were an arbitrarily small positive value
+        // https://www.w3.org/TR/css-images-3/#degenerate-radials
+        constexpr float min_radius = 0.01f;
+        if(m_image[idx].m_gradient.radial_shape == radial_shape_circle)
+        {
+            if(ret->radius.x <= 0)
+            {
+                ret->radius.x = ret->radius.y = min_radius;
+            }
+        } else
+        {
+            if(ret->radius.x <= 0)
+            {
+                ret->radius.x = min_radius;
+            }
+            if(ret->radius.y <= 0)
+            {
+                ret->radius.y = min_radius;
+            }
         }
 
         if(ret->prepare_color_points(ret->radius.x, m_image[idx].m_gradient.m_type, m_image[idx].m_gradient.m_colors))
@@ -701,7 +730,7 @@ namespace litehtml
     }
 
     void litehtml::background::draw_layer(uint_ptr hdc, int idx, const background_layer& layer,
-                                          document_container* container) const
+                                          document_container* container, const clipping* clip) const
     {
         switch(get_layer_type(idx))
         {
@@ -710,7 +739,7 @@ namespace litehtml
                 auto color_layer = get_color_layer(idx);
                 if(color_layer)
                 {
-                    container->draw_solid_fill(hdc, layer, color_layer->color);
+                    container->draw_solid_fill(hdc, layer, color_layer->color, clip);
                 }
             }
             break;
@@ -720,7 +749,7 @@ namespace litehtml
                 auto image_layer = get_image_layer(idx);
                 if(image_layer)
                 {
-                    container->draw_image(hdc, layer, image_layer->url, image_layer->base_url);
+                    container->draw_image(hdc, layer, image_layer->image_id, clip);
                 }
             }
             break;
@@ -730,7 +759,7 @@ namespace litehtml
                 auto gradient_layer = get_linear_gradient_layer(idx, layer);
                 if(gradient_layer)
                 {
-                    container->draw_linear_gradient(hdc, layer, *gradient_layer);
+                    container->draw_linear_gradient(hdc, layer, *gradient_layer, clip);
                 }
             }
             break;
@@ -740,7 +769,7 @@ namespace litehtml
                 auto gradient_layer = get_radial_gradient_layer(idx, layer);
                 if(gradient_layer)
                 {
-                    container->draw_radial_gradient(hdc, layer, *gradient_layer);
+                    container->draw_radial_gradient(hdc, layer, *gradient_layer, clip);
                 }
             }
             break;
@@ -750,7 +779,7 @@ namespace litehtml
                 auto gradient_layer = get_conic_gradient_layer(idx, layer);
                 if(gradient_layer)
                 {
-                    container->draw_conic_gradient(hdc, layer, *gradient_layer);
+                    container->draw_conic_gradient(hdc, layer, *gradient_layer, clip);
                 }
             }
             break;
@@ -761,11 +790,23 @@ namespace litehtml
 
     static void repeat_color_points(std::vector<litehtml::background_layer::color_point>& color_points)
     {
+        if(color_points.size() < 2)
+        {
+            return;
+        }
+
         auto old_points = color_points;
+
         if(color_points.back().offset < 1)
         {
             float gd_size = color_points.back().offset - old_points.front().offset;
-            auto  iter    = old_points.begin();
+            if(!(gd_size > 0.f) || !std::isfinite(gd_size))
+            {
+                return; // zero / negative / NaN period — do not expand
+            }
+
+            auto iter = old_points.begin();
+            // optional: hard cap on iterations
             while(color_points.back().offset < 1)
             {
                 color_points.emplace_back(iter->offset + gd_size, iter->color);
@@ -774,13 +815,23 @@ namespace litehtml
                 {
                     iter    = old_points.begin();
                     gd_size = color_points.back().offset - old_points.front().offset;
+                    if(!(gd_size > 0.f) || !std::isfinite(gd_size))
+                    {
+                        return;
+                    }
                 }
             }
         }
+
         if(color_points.front().offset > 0)
         {
             float gd_size = color_points.front().offset;
-            auto  iter    = old_points.rbegin();
+            if(!(gd_size > 0.f) || !std::isfinite(gd_size))
+            {
+                return;
+            }
+
+            auto iter = old_points.rbegin();
             while(color_points.front().offset > 0)
             {
                 color_points.emplace(color_points.begin(), gd_size - (old_points.back().offset - iter->offset),
@@ -790,6 +841,10 @@ namespace litehtml
                 {
                     iter    = old_points.rbegin();
                     gd_size = color_points.front().offset;
+                    if(!(gd_size > 0.f) || !std::isfinite(gd_size))
+                    {
+                        return;
+                    }
                 }
             }
         }
@@ -831,15 +886,15 @@ namespace litehtml
     }
 
     // normalize length into value between 0 and 1
-    float normalize_length(css_length length, float line_len)
+    float normalize_length(const css_length& length, float line_len)
     {
-        if(length.units() == css_units_percentage)
+        if(length.units() == css_units_percentage && !length.is_expression())
         {
             return length.val() / 100.0f;
         }
         if(pixel_t(line_len) != 0_px)
         {
-            return length.val() / line_len;
+            return length.calc_percent(pixel_t(line_len)).value() / line_len;
         }
         return length.val();
     }
@@ -856,8 +911,9 @@ namespace litehtml
         {
             repeating = true;
         }
-        int  none_units      = 0;
-        bool has_transparent = false;
+        // Stops without a position, tracked apart from their offsets: a stop may be placed at 0.
+        std::vector<bool> unset;
+        bool              has_transparent = false;
         for(const auto& item : colors)
         {
             if(item.is_color_hint)
@@ -876,15 +932,15 @@ namespace litehtml
             if(item.length)
             {
                 color_points.emplace_back(normalize_length(*item.length, line_len), item.color);
+                unset.push_back(false);
             } else if(item.angle)
             {
                 color_points.emplace_back(*item.angle / 360, item.color);
+                unset.push_back(false);
             } else
             {
-                if(!color_points.empty())
-                {
-                    none_units++;
-                }
+                // (the first is at 0)
+                unset.push_back(!color_points.empty());
                 color_points.emplace_back(0.0f, item.color);
             }
         }
@@ -893,59 +949,46 @@ namespace litehtml
             return false;
         }
 
+        if(unset.back())
+        {
+            color_points.back().offset = 1;
+            unset.back()               = false;
+        }
         if(!repeating)
         {
             // Add color point with offset 0 if not exists
             if(pixel_t(color_points[0].offset) != 0_px)
             {
                 color_points.emplace(color_points.begin(), 0.0f, color_points[0].color);
+                unset.insert(unset.begin(), false);
             }
             // Add color point with offset 1.0 if not exists
             if(pixel_t(color_points.back().offset) < 1_px)
             {
-                if(pixel_t(color_points.back().offset) == 0_px)
-                {
-                    color_points.back().offset = 1;
-                    none_units--;
-                } else
-                {
-                    color_points.emplace_back(1.0f, color_points.back().color);
-                }
-            }
-        } else
-        {
-            // Add color point with offset 1.0 if not exists
-            if(pixel_t(color_points.back().offset) == 0_px)
-            {
-                color_points.back().offset = 1;
-                none_units--;
+                color_points.emplace_back(1.0f, color_points.back().color);
+                unset.push_back(false);
             }
         }
 
-        if(none_units > 0)
+        for(size_t i = 1; i < color_points.size();)
         {
-            size_t i = 1;
-            while(i < color_points.size())
+            if(!unset[i])
             {
-                if(pixel_t(color_points[i].offset) != 0_px)
-                {
-                    i++;
-                    continue;
-                }
-                // Find next defined offset
-                size_t j = i + 1;
-                while(pixel_t(color_points[j].offset) == 0_px)
-                {
-                    j++;
-                }
-                size_t num    = j - i;
-                float  sum    = color_points[i - 1].offset + color_points[j].offset;
-                float  offset = sum / static_cast<float>(num + 1);
-                while(i < j)
-                {
-                    color_points[i].offset = color_points[i - 1].offset + offset;
-                    i++;
-                }
+                color_points[i].offset = std::max(color_points[i].offset, color_points[i - 1].offset);
+                i++;
+                continue;
+            }
+            // the next placed stop (the last always is)
+            size_t j = i + 1;
+            while(unset[j])
+            {
+                j++;
+            }
+            const float from = color_points[i - 1].offset;
+            const float step = (std::max(color_points[j].offset, from) - from) / static_cast<float>(j - i + 1);
+            for(; i < j; i++)
+            {
+                color_points[i].offset = color_points[i - 1].offset + step;
             }
         }
 

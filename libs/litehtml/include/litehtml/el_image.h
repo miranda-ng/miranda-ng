@@ -10,7 +10,8 @@ namespace litehtml
 
     class el_image : public html_tag
     {
-        std::string m_src;
+        std::string             m_src;
+        std::optional<uint_ptr> m_image_id;
 
       public:
         el_image(const document::ptr& doc);
@@ -18,7 +19,7 @@ namespace litehtml
         bool is_replaced() const override;
         void parse_attributes() override;
         void compute_styles(bool recursive = true) override;
-        void draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip,
+        void draw(uint_ptr hdc, pixel_t x, pixel_t y, const position* clip, const clipping* clip_chain,
                   const std::shared_ptr<render_item>& ri) override;
         void get_content_size(size& sz, pixel_t max_width) override;
 

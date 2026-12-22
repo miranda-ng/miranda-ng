@@ -401,7 +401,7 @@ int FontServiceFontsChanged(WPARAM, LPARAM)
 	CacheLogFonts();
 	FreeTabConfig();
 	ReloadTabConfig();
-	Skin->setupAeroSkins();
+	g_pSkin->setupAeroSkins();
 	Srmm_ApplyOptions();
 	return 0;
 }

@@ -77,17 +77,17 @@ namespace litehtml
         std::string m_str;
 
       public:
-        css_token(css_token_type type = css_token_type(), float number = 0,
+        css_token(css_token_type _type = css_token_type(), float _number = 0,
                   css_number_type number_type = css_number_integer, std::string str = "") :
             m_str(std::move(str)),
-            type(type),
-            n{number, number_type}
+            type(_type),
+            n{_number, number_type}
         {
         }
 
-        css_token(css_token_type type, const std::string& str) :
+        css_token(css_token_type _type, const std::string& str) :
             m_str(str),
-            type(type),
+            type(_type),
             n()
         {
         }
@@ -95,7 +95,9 @@ namespace litehtml
         css_token(const css_token& token) :
             m_str(token.str()),
             type(token.type),
-            repr(token.repr)
+            repr(token.repr),
+            whitespace_before(token.whitespace_before),
+            whitespace_after(token.whitespace_after)
         {
             switch(type)
             {
@@ -120,7 +122,9 @@ namespace litehtml
             }
         }
 
-        css_token& operator=(const css_token& token) = default;
+        css_token& operator=(const css_token& token)     = default;
+        css_token(css_token&& token) noexcept            = default;
+        css_token& operator=(css_token&& token) noexcept = default;
 
         bool is_component_value() const
         {
@@ -175,6 +179,8 @@ namespace litehtml
         std::vector<css_token> value; // CV_FUNCTION, XXX_BLOCK
 
         std::string repr; // https://www.w3.org/TR/css-syntax-3/#representation
+        bool        whitespace_before = false;
+        bool        whitespace_after  = false;
     };
 
     using css_token_vector = std::vector<css_token>;

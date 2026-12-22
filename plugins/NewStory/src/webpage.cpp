@@ -122,7 +122,6 @@ std::string NSWebPage::resolve_color(const std::string &color) const
 NSWebPage::NSWebPage(NewstoryListData &_1) :
 	ctrl(_1)
 {
-	m_hClipRgn = NULL;
 	m_tmp_hdc = GetDC(NULL);
 
 	if (g_installed_fonts.empty()) {
@@ -147,9 +146,6 @@ NSWebPage::~NSWebPage()
 
 	for (auto &it : m_fonts)
 		DeleteObject((HFONT)it.second.font);
-
-	if (m_hClipRgn)
-		DeleteObject(m_hClipRgn);
 
 	ReleaseDC(NULL, m_tmp_hdc);
 }
@@ -270,22 +266,18 @@ pixel_t NSWebPage::text_width(const char *text, uint_ptr hFont)
 	return size.cx;
 }
 
-void NSWebPage::draw_text(uint_ptr hdc, const char *text, uint_ptr hFont, web_color color, const position &pos)
+void NSWebPage::draw_text(uint_ptr hdc, const char *text, const draw_text_opt &opt)
 {
-	apply_clip((HDC)hdc);
-
-	HFONT oldFont = (HFONT)SelectObject((HDC)hdc, (HFONT)hFont);
+	HFONT oldFont = (HFONT)SelectObject((HDC)hdc, (HFONT)opt.font);
 
 	SetBkMode((HDC)hdc, TRANSPARENT);
 
-	SetTextColor((HDC)hdc, RGB(color.red, color.green, color.blue));
+	SetTextColor((HDC)hdc, RGB(opt.color.red, opt.color.green, opt.color.blue));
 
-	RECT rcText = { (int)pos.left(), (int)pos.top(), (int)pos.right(), (int)pos.bottom() };
+	RECT rcText = { (int)opt.pos.left(), (int)opt.pos.top(), (int)opt.pos.right(), (int)opt.pos.bottom() };
 	DrawText((HDC)hdc, Utf2T(text), -1, &rcText, DT_SINGLELINE | DT_NOPREFIX | DT_BOTTOM | DT_NOCLIP);
 
 	SelectObject((HDC)hdc, oldFont);
-
-	release_clip((HDC)hdc);
 }
 
 pixel_t NSWebPage::pt_to_px(float pt) const
@@ -293,29 +285,23 @@ pixel_t NSWebPage::pt_to_px(float pt) const
 	return MulDiv(pt, GetDeviceCaps(m_tmp_hdc, LOGPIXELSY), 72);
 }
 
-void NSWebPage::draw_solid_fill(uint_ptr _hdc, const background_layer &bg, const web_color &color)
+void NSWebPage::draw_solid_fill(uint_ptr _hdc, const background_layer &bg, const web_color &color, const clipping *)
 {
 	HDC hdc = (HDC)_hdc;
-	apply_clip(hdc);
-
 	fill_rect(hdc, bg.border_box.x, bg.border_box.y, bg.border_box.width, bg.border_box.height, color);
-
-	release_clip(hdc);
 }
 
-void NSWebPage::draw_linear_gradient(uint_ptr, const background_layer &, const background_layer::linear_gradient &)
+void NSWebPage::draw_linear_gradient(uint_ptr, const background_layer &, const background_layer::linear_gradient &, const clipping *)
 {}
 
-void NSWebPage::draw_radial_gradient(uint_ptr, const background_layer &, const background_layer::radial_gradient &)
+void NSWebPage::draw_radial_gradient(uint_ptr, const background_layer &, const background_layer::radial_gradient &, const clipping *)
 {}
 
-void NSWebPage::draw_conic_gradient(uint_ptr, const background_layer &, const background_layer::conic_gradient &)
+void NSWebPage::draw_conic_gradient(uint_ptr, const background_layer &, const background_layer::conic_gradient &, const clipping *)
 {}
 
-void NSWebPage::draw_list_marker(uint_ptr hdc, const list_marker &marker)
+void NSWebPage::draw_list_marker(uint_ptr hdc, const list_marker &marker, const clipping *)
 {
-	apply_clip((HDC)hdc);
-
 	int top_margin = marker.pos.height / 3;
 	if (top_margin < 4)
 		top_margin = 0;
@@ -342,7 +328,6 @@ void NSWebPage::draw_list_marker(uint_ptr hdc, const list_marker &marker)
 		}
 		break;
 	}
-	release_clip((HDC)hdc);
 }
 
 Bitmap* NSWebPage::load_image(const wchar_t *pwszUrl, ItemData *pItem)
@@ -363,17 +348,21 @@ Bitmap* NSWebPage::load_image(const wchar_t *pwszUrl, ItemData *pItem)
 	return g_plugin.m_pNoImage;
 }
 
-void NSWebPage::load_image(const char *src, const char */*baseurl*/, bool redraw_on_ready)
+uint_ptr NSWebPage::load_image(const std::string &src, const std::string &/*baseurl*/, bool redraw_on_ready)
 {
-	std::wstring url = Utf2T(src);
-
-	mir_cslockfull lck(m_csImages);
-	if (m_images.count(url) == 0) {
-		lck.unlock();
-
-		if (uint_ptr img = get_image(url.c_str(), redraw_on_ready))
-			add_image(url.c_str(), img);
+	std::wstring url = Utf2T(src.c_str());
+	{
+		mir_cslock lck(m_csImages);
+		if (auto img = m_images[url])
+			return img;
 	}
+
+	if (uint_ptr img = get_image(url.c_str(), redraw_on_ready)) {
+		add_image(url.c_str(), img);
+		return img;
+	}
+
+	return 0;
 }
 
 void NSWebPage::add_image(LPCWSTR url, uint_ptr img)
@@ -392,14 +381,10 @@ Bitmap* NSWebPage::find_image(const wchar_t *pwszUrl)
 	return nullptr;
 }
 
-void NSWebPage::get_image_size(const char *src, const char * /*baseurl*/, size &sz)
+void NSWebPage::get_image_size(uint_ptr image_id, size &sz)
 {
-	std::wstring url = Utf2T(src);
-
-	mir_cslock lck(m_csImages);
-	images_map::iterator img = m_images.find(url);
-	if (img != m_images.end() && img->second)
-		get_img_size(img->second, sz);
+	if (image_id)
+		get_img_size(image_id, sz);
 	else
 		sz.width = sz.height = 48;
 }
@@ -412,44 +397,6 @@ void NSWebPage::clear_images()
 			delete (Bitmap *)img.second;
 
 	m_images.clear();
-}
-
-void NSWebPage::set_clip(const position &pos, const border_radiuses &)
-{
-	m_clips.push_back(pos);
-}
-
-void NSWebPage::del_clip()
-{
-	if (!m_clips.empty())
-		m_clips.pop_back();
-}
-
-void NSWebPage::apply_clip(HDC hdc)
-{
-	if (m_hClipRgn) {
-		DeleteObject(m_hClipRgn);
-		m_hClipRgn = NULL;
-	}
-
-	if (!m_clips.empty()) {
-		POINT ptView = { 0, 0 };
-		GetWindowOrgEx(hdc, &ptView);
-
-		position clip_pos = m_clips.back();
-		m_hClipRgn = CreateRectRgn((int)clip_pos.left() - ptView.x, (int)clip_pos.top() - ptView.y, (int)clip_pos.right() - ptView.x, (int)clip_pos.bottom() - ptView.y);
-		SelectClipRgn(hdc, m_hClipRgn);
-	}
-}
-
-void NSWebPage::release_clip(HDC hdc)
-{
-	SelectClipRgn(hdc, NULL);
-
-	if (m_hClipRgn) {
-		DeleteObject(m_hClipRgn);
-		m_hClipRgn = NULL;
-	}
 }
 
 element::ptr NSWebPage::create_element(const char *, const string_map &, const document::ptr &)
@@ -549,16 +496,12 @@ void NSWebPage::get_img_size(uint_ptr img, size &sz)
 	}
 }
 
-void NSWebPage::draw_image(uint_ptr _hdc, const background_layer &bg, const std::string &src, const std::string& /*base_url*/)
+void NSWebPage::draw_image(uint_ptr _hdc, const background_layer &bg, uint_ptr image_id, const clipping *)
 {
-	if (src.empty() || (!(int)bg.clip_box.width && !(int)bg.clip_box.height))
+	if (!image_id || (!(int)bg.clip_box.width && !(int)bg.clip_box.height))
 		return;
 
-	std::wstring url = Utf2T(src.c_str());
-	
-	Bitmap *bgbmp = find_image(url.c_str());
-	if (!bgbmp)
-		bgbmp = g_plugin.m_pNoImage;
+	Bitmap *bgbmp = (Bitmap *)image_id;
 
 	Graphics graphics((HDC)_hdc);
 	graphics.SetInterpolationMode(Gdiplus::InterpolationModeNearestNeighbor);
@@ -686,9 +629,8 @@ static void draw_vert_border(Graphics &graphics, const border &border, int x, in
 	}
 }
 
-void NSWebPage::draw_borders(uint_ptr hdc, const borders &borders, const position &draw_pos, bool)
+void NSWebPage::draw_borders(uint_ptr hdc, const borders &borders, const position &draw_pos, bool, const clipping *)
 {
-	apply_clip((HDC)hdc);
 	Graphics graphics((HDC)hdc);
 
 	if ((int)borders.left.width != 0) {
@@ -703,8 +645,14 @@ void NSWebPage::draw_borders(uint_ptr hdc, const borders &borders, const positio
 	if ((int)borders.bottom.width != 0) {
 		draw_horz_border(graphics, borders.bottom, draw_pos.bottom() - borders.bottom.width, draw_pos.left(), draw_pos.right());
 	}
+}
 
-	release_clip((HDC)hdc);
+void NSWebPage::draw_combobox_marker(uint_ptr, const position &, const web_color &, const clipping *)
+{
+}
+
+void NSWebPage::draw_checkbox_marker(uint_ptr, const position &, const web_color &, const clipping *)
+{
 }
 
 /////////////////////////////////////////////////////////////////////////////////////////

@@ -27,6 +27,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
 HWND hAPCWindow = nullptr;
 
+CMOption<uint8_t> Skin::iDarkMode("Skin", "DarkMode", 3);
+
 int  InitPathUtils(void);
 void RecalculateTime(void);
 
@@ -323,6 +325,16 @@ MIR_CORE_DLL(void) EnterMessageLoop()
 	mir_forkthread(compactHeapsThread);
 	dwEventTime = GetTickCount();
 	uint32_t myPid = GetCurrentProcessId();
+
+	// don't even try to enable dark theme under XP
+	#ifndef _WIN64
+	if (IsWinVerVistaPlus())
+	#endif // !_WIN64
+	if (Skin::iDarkMode != 3) {
+		dmlib::initDarkMode();
+		dmlib::setDarkModeConfigEx(Skin::iDarkMode);
+		dmlib::setDefaultColors(true);
+	}
 
 	bool messageloop = true;
 	while (messageloop) {

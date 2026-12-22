@@ -2,7 +2,7 @@
 ;============================================================
 ;  File: Console.dll
 ;  Plugin: Console
-;  Version: 0.0.7.4
+;  Version: 0.0.7.5
 ;  Authors: Bio
 ;============================================================
 [Console log window for Miranda.]
@@ -51,6 +51,18 @@
 Пауза журналирования во всех вкладках
 [Close tab (Ctrl+W)]
 Закрыть вкладку (Ctrl+W)
+[Previous match (Shift+F3)]
+Предыдущее совпадение (Shift+F3)
+[Next match (F3, Enter)]
+Следующее совпадение (F3, Enter)
+[Match case]
+Учитывать регистр
+[Filter]
+Фильтр
+[Show only matching lines]
+Показать только совпадающие строки
+[Search (Ctrl+F)]
+Найти (Ctrl+F)
 [*** Console started ***]
 *** Консоль запущена ***
 [*** Console paused ***]

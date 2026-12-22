@@ -587,7 +587,7 @@ void TSAPI LoadIconTheme()
 	else
 		LoadFromIconLib();
 
-	Skin->setupTabCloseBitmap();
+	g_pSkin->setupTabCloseBitmap();
 }
 
 static void UnloadIcons()
@@ -632,8 +632,8 @@ int IconsChanged(WPARAM, LPARAM)
 
 static INT_PTR ReloadSkin(WPARAM, LPARAM)
 {
-	Skin->setFileName();
-	Skin->Load();
+	g_pSkin->setFileName();
+	g_pSkin->Load();
 	return 0;
 }
 
@@ -682,7 +682,7 @@ int LoadSendRecvMessageModule(void)
 
 	PluginConfig.hUserPrefsWindowList = WindowList_Create();
 	sendQueue = new SendQueue;
-	Skin = new CSkin;
+	g_pSkin = new CSkin;
 
 	if (!db_is_module_empty(0, NEN_OLD_MODULE)) {
 		db_copy_module(NEN_OLD_MODULE, NEN_MODULE);

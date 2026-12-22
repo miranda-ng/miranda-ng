@@ -4,8 +4,14 @@
 #include "string_id.h"
 #include "background.h"
 #include "borders.h"
+#include "box_shadow.h"
+#include "transform.h"
 #include "css_margins.h"
+#include "css_grid.h"
 #include "css_offsets.h"
+#include "font_description.h"
+#include "mask.h"
+#include "svg_paint.h"
 #include "types.h"
 
 namespace litehtml
@@ -32,56 +38,84 @@ namespace litehtml
     class css_properties
     {
       private:
-        element_position      m_el_position    = element_position_static;
-        text_align            m_text_align     = text_align_left;
-        overflow              m_overflow       = overflow_visible;
-        white_space           m_white_space    = white_space_normal;
-        style_display         m_display        = display_inline;
-        visibility            m_visibility     = visibility_visible;
-        appearance            m_appearance     = appearance_none;
-        box_sizing            m_box_sizing     = box_sizing_content_box;
-        css_length            m_z_index        = 0;
-        vertical_align        m_vertical_align = va_baseline;
-        element_float         m_float          = float_none;
-        element_clear         m_clear          = clear_none;
-        css_margins           m_css_margins;
-        css_margins           m_css_padding;
-        css_borders           m_css_borders;
-        css_length            m_css_width;
-        css_length            m_css_height;
-        css_length            m_css_min_width;
-        css_length            m_css_min_height;
-        css_length            m_css_max_width;
-        css_length            m_css_max_height;
-        css_offsets           m_css_offsets;
-        css_length            m_css_text_indent;
-        css_length            m_css_line_height = 0;
-        css_line_height_t     m_line_height{{}, 0_px};
-        list_style_type       m_list_style_type     = list_style_type_none;
-        list_style_position   m_list_style_position = list_style_position_outside;
-        std::string           m_list_style_image;
-        std::string           m_list_style_image_baseurl;
-        background            m_bg;
-        uint_ptr              m_font      = 0;
-        css_length            m_font_size = 0;
-        std::string           m_font_family;
-        css_length            m_font_weight;
-        font_style            m_font_style;
-        int                   m_text_decoration_line  = text_decoration_line_none;
-        text_decoration_style m_text_decoration_style = text_decoration_style_solid;
-        css_length            m_text_decoration_thickness;
-        web_color             m_text_decoration_color;
-        std::string           m_text_emphasis_style;
-        web_color             m_text_emphasis_color;
-        int                   m_text_emphasis_position = 0;
-        font_metrics          m_font_metrics;
-        text_transform        m_text_transform = text_transform_none;
-        web_color             m_color;
-        std::string           m_cursor;
-        std::string           m_content;
-        border_collapse       m_border_collapse = border_collapse_separate;
-        css_length            m_css_border_spacing_x;
-        css_length            m_css_border_spacing_y;
+        element_position m_el_position = element_position_static;
+        css_direction    m_direction   = css_direction_ltr;
+        text_align       m_text_align  = text_align_start;
+        overflow         m_overflow_x  = overflow_visible;
+        overflow         m_overflow_y  = overflow_visible;
+        white_space      m_white_space   = white_space_normal;
+        overflow_wrap    m_overflow_wrap = overflow_wrap_normal;
+        word_break       m_word_break    = word_break_normal;
+        style_display    m_display     = display_inline;
+        visibility       m_visibility  = visibility_visible;
+        appearance       m_appearance  = appearance_none;
+        box_sizing       m_box_sizing  = box_sizing_content_box;
+        css_length       m_z_index     = 0;
+        float            m_opacity     = 1.0f;
+        // 2D CSS transform operations; an empty list is transform:none.
+        transform_vector        m_transform;
+        length_vector           m_transform_origin;
+        text_shadow_vector      m_text_shadows;
+        vertical_align          m_vertical_align = va_baseline;
+        // vertical-align: <length-percentage>: the length (predefined otherwise), and how far it
+        // raises the box (negative: lowers it)
+        css_length              m_vertical_align_length;
+        pixel_t                 m_vertical_align_shift = 0_px;
+        element_float           m_float          = float_none;
+        element_clear           m_clear          = clear_none;
+        css_margins             m_css_margins;
+        css_margins             m_css_padding;
+        css_borders             m_css_borders;
+        css_border              m_outline;
+        css_length              m_outline_offset;
+        css_length              m_css_width;
+        css_length              m_css_height;
+        css_length              m_css_min_width;
+        css_length              m_css_min_height;
+        css_length              m_css_max_width;
+        css_length              m_css_max_height;
+        css_offsets             m_css_offsets;
+        css_length              m_css_text_indent;
+        css_length              m_css_line_height = 0;
+        css_line_height_t       m_line_height{{}, 0_px};
+        list_style_type         m_list_style_type     = list_style_type_none;
+        list_style_position     m_list_style_position = list_style_position_outside;
+        std::string             m_list_style_image;
+        std::string             m_list_style_image_baseurl;
+        std::optional<uint_ptr> m_list_style_image_id;
+        background              m_bg;
+        mask                    m_mask;
+        box_decoration_break    m_box_decoration_break = box_decoration_break_slice;
+        box_shadow_vector       m_box_shadows;
+        size_vector             m_box_shadow_offsets;
+        length_vector           m_box_shadow_blurs;
+        length_vector           m_box_shadow_spreads;
+        color_vector            m_box_shadow_colors;
+        int_vector              m_box_shadow_positions;
+        uint_ptr                m_font = 0;
+        font_description        m_font_description;
+        css_length              m_font_size = 0;
+        std::string             m_font_family;
+        css_length              m_font_weight;
+        font_style              m_font_style;
+        int                     m_text_decoration_line  = text_decoration_line_none;
+        text_decoration_style   m_text_decoration_style = text_decoration_style_solid;
+        css_length              m_text_decoration_thickness;
+        web_color               m_text_decoration_color;
+        std::string             m_text_emphasis_style;
+        web_color               m_text_emphasis_color;
+        int                     m_text_emphasis_position = 0;
+        font_metrics            m_font_metrics;
+        text_transform          m_text_transform = text_transform_none;
+        web_color               m_color;
+        svg_paint               m_fill;
+        std::string             m_cursor;
+        std::string             m_content;
+        border_collapse         m_border_collapse = border_collapse_separate;
+        table_layout            m_table_layout    = table_layout_auto;
+        empty_cells             m_empty_cells     = empty_cells_show;
+        css_length              m_css_border_spacing_x;
+        css_length              m_css_border_spacing_y;
 
         float                m_flex_grow   = 0;
         float                m_flex_shrink = 1;
@@ -93,13 +127,40 @@ namespace litehtml
         flex_align_items     m_flex_align_self      = flex_align_items_auto;
         flex_align_content   m_flex_align_content   = flex_align_content_stretch;
 
+        grid_track_list     m_grid_template_columns;
+        grid_track_list     m_grid_template_rows;
+        grid_template_areas m_grid_template_areas;
+        grid_track_list     m_grid_auto_columns;
+        grid_track_list     m_grid_auto_rows;
+        grid_line           m_grid_column_start;
+        grid_line           m_grid_column_end;
+        grid_line           m_grid_row_start;
+        grid_line           m_grid_row_end;
+        grid_auto_flow      m_grid_auto_flow     = grid_auto_flow_row;
+        flex_align_items    m_grid_justify_items = flex_align_items_normal;
+        flex_align_items    m_grid_justify_self  = flex_align_items_auto;
+        css_length          m_row_gap;
+        css_length          m_column_gap;
+
         caption_side m_caption_side = caption_side_top;
+        mix_blend_mode m_mix_blend_mode = mix_blend_mode_normal;
+
+        container_type m_container_type = container_type_normal;
+
+        int         m_column_count = 0; // 0 means auto
+        css_length  m_column_width;
+        column_fill m_column_fill = column_fill_balance;
+        column_span m_column_span = column_span_none;
+        css_border  m_column_rule;
 
         int m_order = 0;
 
         void      compute_font(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_background(const html_tag* el, const std::shared_ptr<document>& doc);
+        void      compute_mask(const html_tag* el, const std::shared_ptr<document>& doc);
+        void      compute_box_shadow(const html_tag* el, const std::shared_ptr<document>& doc);
         void      compute_flex(const html_tag* el, const std::shared_ptr<document>& doc);
+        void      compute_grid(const html_tag* el, const std::shared_ptr<document>& doc);
         web_color get_color_property(const html_tag* el, string_id name, bool inherited, web_color default_value,
                                      uint_ptr member_offset) const;
         void      snap_border_width(css_length& width, const std::shared_ptr<document>& doc);
@@ -109,17 +170,31 @@ namespace litehtml
 
         std::vector<std::tuple<std::string, std::string>> dump_get_attrs();
 
+        // Serialised computed values of every property that can affect the box model or the
+        // line layout. Two styles with equal signatures lay out the same way in the same
+        // containing block. Paint-only properties (color, fill, background, visibility, opacity, cursor,
+        // text decoration, border radius and colors, outline, appearance) are not included.
+        std::string layout_signature() const;
+
         element_position get_position() const;
         void             set_position(element_position mElPosition);
+
+        css_direction get_direction() const;
 
         text_align get_text_align() const;
         void       set_text_align(text_align mTextAlign);
 
-        overflow get_overflow() const;
-        void     set_overflow(overflow mOverflow);
+        overflow get_overflow_x() const;
+        overflow get_overflow_y() const;
 
         white_space get_white_space() const;
         void        set_white_space(white_space mWhiteSpace);
+
+        overflow_wrap get_overflow_wrap() const;
+        void          set_overflow_wrap(overflow_wrap mOverflowWrap);
+
+        word_break get_word_break() const;
+        void       set_word_break(word_break mWordBreak);
 
         style_display get_display() const;
         void          set_display(style_display mDisplay);
@@ -136,7 +211,33 @@ namespace litehtml
         int  get_z_index() const;
         void set_z_index(int mZIndex);
 
+        bool z_index_is_auto() const
+        {
+            return m_z_index.is_predefined();
+        }
+
+        float get_opacity() const;
+        void  set_opacity(float mOpacity);
+
+        const transform_vector& get_transform() const
+        {
+            return m_transform;
+        }
+
+        const length_vector& get_transform_origin() const
+        {
+            return m_transform_origin;
+        }
+
+        const text_shadow_vector& get_text_shadows() const
+        {
+            return m_text_shadows;
+        }
+        // The distance text shadows can paint outside the element's text boxes, or zero on each side when none.
+        margins text_shadow_extents() const;
+
         vertical_align get_vertical_align() const;
+        pixel_t        get_vertical_align_shift() const;
         void           set_vertical_align(vertical_align mVerticalAlign);
 
         element_float get_float() const;
@@ -153,6 +254,17 @@ namespace litehtml
 
         const css_borders& get_borders() const;
         void               set_borders(const css_borders& mCssBorders);
+
+        box_decoration_break get_box_decoration_break() const
+        {
+            return m_box_decoration_break;
+        }
+        const box_shadow_vector& get_box_shadows() const;
+
+        const css_border& get_outline() const;
+        const css_length& get_outline_offset() const;
+        // The distance the outline paints outside the border box, or zero when it is not visible.
+        pixel_t outline_extent() const;
 
         const css_length& get_width() const;
         void              set_width(const css_length& mCssWidth);
@@ -179,7 +291,7 @@ namespace litehtml
         void              set_text_indent(const css_length& mCssTextIndent);
 
         const css_line_height_t& line_height() const;
-        css_line_height_t&       line_height_w();
+        css_line_height_t&       line_height();
 
         list_style_type get_list_style_type() const;
         void            set_list_style_type(list_style_type mListStyleType);
@@ -187,8 +299,12 @@ namespace litehtml
         list_style_position get_list_style_position() const;
         void                set_list_style_position(list_style_position mListStylePosition);
 
-        const std::string& get_list_style_image() const;
-        void               set_list_style_image(const std::string& url);
+        const std::string&             get_list_style_image() const;
+        const std::optional<uint_ptr>& get_list_style_image_id() const
+        {
+            return m_list_style_image_id;
+        }
+        void set_list_style_image(const std::string& url);
 
         const std::string& get_list_style_image_baseurl() const;
         void               set_list_style_image_baseurl(const std::string& url);
@@ -196,11 +312,17 @@ namespace litehtml
         const background& get_bg() const;
         void              set_bg(const background& mBg);
 
+        const mask& get_mask() const;
+        void        set_mask(const mask& mMask);
+
         pixel_t get_font_size() const;
         void    set_font_size(pixel_t mFontSize);
 
         uint_ptr get_font() const;
         void     set_font(uint_ptr mFont);
+
+        // The description used to create the font returned by get_font().
+        const font_description& get_font_description() const;
 
         const font_metrics& get_font_metrics() const;
         void                set_font_metrics(const font_metrics& mFontMetrics);
@@ -211,6 +333,9 @@ namespace litehtml
         web_color get_color() const;
         void      set_color(web_color color);
 
+        // Computed CSS `fill` of the element; inline SVG elements pass it to document_container::svg_draw.
+        svg_paint get_fill() const;
+
         const std::string& get_cursor() const;
         void               set_cursor(const std::string& cursor);
 
@@ -219,6 +344,9 @@ namespace litehtml
 
         border_collapse get_border_collapse() const;
         void            set_border_collapse(border_collapse mBorderCollapse);
+        table_layout    get_table_layout() const;
+        empty_cells     get_empty_cells() const;
+        void            set_empty_cells(empty_cells value);
 
         const css_length& get_border_spacing_x() const;
         void              set_border_spacing_x(const css_length& mBorderSpacingX);
@@ -227,7 +355,23 @@ namespace litehtml
         void              set_border_spacing_y(const css_length& mBorderSpacingY);
 
         caption_side get_caption_side() const;
+        mix_blend_mode get_mix_blend_mode() const;
         void         set_caption_side(caption_side side);
+
+        container_type get_container_type() const;
+        void           set_container_type(container_type type);
+
+        // A multi-column container is a block container whose column-count or column-width is
+        // not auto. https://drafts.csswg.org/css-multicol-1/#the-multi-column-model
+        bool is_multicol_container() const;
+
+        // 0 when column-count is auto.
+        int get_column_count() const;
+        // The specified column width; predefined (auto) when column-width is auto.
+        const css_length& get_column_width() const;
+        column_fill       get_column_fill() const;
+        column_span       get_column_span() const;
+        const css_border& get_column_rule() const;
 
         float                get_flex_grow() const;
         float                get_flex_shrink() const;
@@ -238,6 +382,73 @@ namespace litehtml
         flex_align_items     get_flex_align_items() const;
         flex_align_items     get_flex_align_self() const;
         flex_align_content   get_flex_align_content() const;
+
+        const grid_track_list& get_grid_template_columns() const
+        {
+            return m_grid_template_columns;
+        }
+        const grid_track_list& get_grid_template_rows() const
+        {
+            return m_grid_template_rows;
+        }
+        const grid_template_areas& get_grid_template_areas() const
+        {
+            return m_grid_template_areas;
+        }
+        const grid_track_size& get_grid_auto_columns() const
+        {
+            static const grid_track_size auto_track{};
+            return m_grid_auto_columns.empty() ? auto_track : m_grid_auto_columns[0];
+        }
+        const grid_track_size& get_grid_auto_rows() const
+        {
+            static const grid_track_size auto_track{};
+            return m_grid_auto_rows.empty() ? auto_track : m_grid_auto_rows[0];
+        }
+        const grid_track_list& get_grid_auto_column_pattern() const
+        {
+            return m_grid_auto_columns;
+        }
+        const grid_track_list& get_grid_auto_row_pattern() const
+        {
+            return m_grid_auto_rows;
+        }
+        const grid_line& get_grid_column_start() const
+        {
+            return m_grid_column_start;
+        }
+        const grid_line& get_grid_column_end() const
+        {
+            return m_grid_column_end;
+        }
+        const grid_line& get_grid_row_start() const
+        {
+            return m_grid_row_start;
+        }
+        const grid_line& get_grid_row_end() const
+        {
+            return m_grid_row_end;
+        }
+        grid_auto_flow get_grid_auto_flow() const
+        {
+            return m_grid_auto_flow;
+        }
+        const css_length& get_row_gap() const
+        {
+            return m_row_gap;
+        }
+        const css_length& get_column_gap() const
+        {
+            return m_column_gap;
+        }
+        flex_align_items get_grid_justify_items() const
+        {
+            return m_grid_justify_items;
+        }
+        flex_align_items get_grid_justify_self() const
+        {
+            return m_grid_justify_self;
+        }
 
         int  get_order() const;
         void set_order(int order);
@@ -262,6 +473,11 @@ namespace litehtml
         m_el_position = mElPosition;
     }
 
+    inline css_direction css_properties::get_direction() const
+    {
+        return m_direction;
+    }
+
     inline text_align css_properties::get_text_align() const
     {
         return m_text_align;
@@ -272,14 +488,14 @@ namespace litehtml
         m_text_align = mTextAlign;
     }
 
-    inline overflow css_properties::get_overflow() const
+    inline overflow css_properties::get_overflow_x() const
     {
-        return m_overflow;
+        return m_overflow_x;
     }
 
-    inline void css_properties::set_overflow(overflow mOverflow)
+    inline overflow css_properties::get_overflow_y() const
     {
-        m_overflow = mOverflow;
+        return m_overflow_y;
     }
 
     inline white_space css_properties::get_white_space() const
@@ -290,6 +506,26 @@ namespace litehtml
     inline void css_properties::set_white_space(white_space mWhiteSpace)
     {
         m_white_space = mWhiteSpace;
+    }
+
+    inline overflow_wrap css_properties::get_overflow_wrap() const
+    {
+        return m_overflow_wrap;
+    }
+
+    inline void css_properties::set_overflow_wrap(overflow_wrap mOverflowWrap)
+    {
+        m_overflow_wrap = mOverflowWrap;
+    }
+
+    inline word_break css_properties::get_word_break() const
+    {
+        return m_word_break;
+    }
+
+    inline void css_properties::set_word_break(word_break mWordBreak)
+    {
+        m_word_break = mWordBreak;
     }
 
     inline style_display css_properties::get_display() const
@@ -342,9 +578,26 @@ namespace litehtml
         m_z_index.set_value(static_cast<float>(mZIndex), css_units_none);
     }
 
+    inline float css_properties::get_opacity() const
+    {
+        return m_opacity;
+    }
+
+    inline void css_properties::set_opacity(float mOpacity)
+    {
+        m_opacity = mOpacity;
+    }
+
     inline vertical_align css_properties::get_vertical_align() const
     {
         return m_vertical_align;
+    }
+
+    // How far vertical-align: <length-percentage> raises the box above the parent's baseline
+    // (0 for the keywords; get_vertical_align() is then va_baseline)
+    inline pixel_t css_properties::get_vertical_align_shift() const
+    {
+        return m_vertical_align_shift;
     }
 
     inline void css_properties::set_vertical_align(vertical_align mVerticalAlign)
@@ -400,6 +653,33 @@ namespace litehtml
     inline void css_properties::set_borders(const css_borders& mCssBorders)
     {
         m_css_borders = mCssBorders;
+    }
+
+    inline const box_shadow_vector& css_properties::get_box_shadows() const
+    {
+        return m_box_shadows;
+    }
+
+    inline const css_border& css_properties::get_outline() const
+    {
+        return m_outline;
+    }
+
+    inline const css_length& css_properties::get_outline_offset() const
+    {
+        return m_outline_offset;
+    }
+
+    inline pixel_t css_properties::outline_extent() const
+    {
+        const bool visible =
+            m_outline.style > border_style_hidden && m_outline.width.val() > 0 && m_outline.color.alpha != 0;
+        if(!visible)
+        {
+            return 0_px;
+        }
+        const pixel_t outer = pixel_t(m_outline_offset.val()) + pixel_t(m_outline.width.val());
+        return outer > 0_px ? outer : 0_px;
     }
 
     inline const css_length& css_properties::get_width() const
@@ -487,7 +767,7 @@ namespace litehtml
         return m_line_height;
     }
 
-    inline css_line_height_t& css_properties::line_height_w()
+    inline css_line_height_t& css_properties::line_height()
     {
         return m_line_height;
     }
@@ -540,6 +820,16 @@ namespace litehtml
         m_bg = mBg;
     }
 
+    inline const mask& css_properties::get_mask() const
+    {
+        return m_mask;
+    }
+
+    inline void css_properties::set_mask(const mask& mMask)
+    {
+        m_mask = mMask;
+    }
+
     inline pixel_t css_properties::get_font_size() const
     {
         return {m_font_size.val()};
@@ -553,6 +843,11 @@ namespace litehtml
     inline uint_ptr css_properties::get_font() const
     {
         return m_font;
+    }
+
+    inline const font_description& css_properties::get_font_description() const
+    {
+        return m_font_description;
     }
 
     inline void css_properties::set_font(uint_ptr mFont)
@@ -589,6 +884,11 @@ namespace litehtml
         m_color = color;
     }
 
+    inline svg_paint css_properties::get_fill() const
+    {
+        return m_fill;
+    }
+
     inline const std::string& css_properties::get_cursor() const
     {
         return m_cursor;
@@ -615,6 +915,21 @@ namespace litehtml
     inline void css_properties::set_border_collapse(border_collapse mBorderCollapse)
     {
         m_border_collapse = mBorderCollapse;
+    }
+
+    inline table_layout css_properties::get_table_layout() const
+    {
+        return m_table_layout;
+    }
+
+    inline empty_cells css_properties::get_empty_cells() const
+    {
+        return m_empty_cells;
+    }
+
+    inline void css_properties::set_empty_cells(empty_cells value)
+    {
+        m_empty_cells = value;
     }
 
     inline const css_length& css_properties::get_border_spacing_x() const
@@ -686,9 +1001,60 @@ namespace litehtml
     {
         return m_caption_side;
     }
+
+    inline mix_blend_mode css_properties::get_mix_blend_mode() const
+    {
+        return m_mix_blend_mode;
+    }
     inline void css_properties::set_caption_side(caption_side side)
     {
         m_caption_side = side;
+    }
+
+    inline container_type css_properties::get_container_type() const
+    {
+        return m_container_type;
+    }
+
+    inline void css_properties::set_container_type(container_type type)
+    {
+        m_container_type = type;
+    }
+
+    inline bool css_properties::is_multicol_container() const
+    {
+        if(m_column_count <= 0 && m_column_width.is_predefined())
+        {
+            return false;
+        }
+        // Multi-column layout applies to block containers (table wrapper boxes are excluded).
+        return m_display == display_block || m_display == display_list_item || m_display == display_inline_block ||
+               m_display == display_table_cell || m_display == display_table_caption;
+    }
+
+    inline int css_properties::get_column_count() const
+    {
+        return m_column_count;
+    }
+
+    inline const css_length& css_properties::get_column_width() const
+    {
+        return m_column_width;
+    }
+
+    inline column_fill css_properties::get_column_fill() const
+    {
+        return m_column_fill;
+    }
+
+    inline column_span css_properties::get_column_span() const
+    {
+        return m_column_span;
+    }
+
+    inline const css_border& css_properties::get_column_rule() const
+    {
+        return m_column_rule;
     }
 
     inline int css_properties::get_order() const

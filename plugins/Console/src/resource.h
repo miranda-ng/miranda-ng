@@ -45,6 +45,12 @@
 #define IDC_LIMIT                       1016
 #define IDC_START                       1017
 #define IDC_RESTART                     1018
+#define IDC_SEARCH                      1019
+#define IDC_FINDPREV                    1020
+#define IDC_FINDNEXT                    1021
+#define IDC_MATCHCASE                   1022
+#define IDC_FILTER                      1023
+#define IDC_MATCHES                     1024
 
 // Next default values for new objects
 //
@@ -52,7 +58,7 @@
 #ifndef APSTUDIO_READONLY_SYMBOLS
 #define _APS_NEXT_RESOURCE_VALUE        115
 #define _APS_NEXT_COMMAND_VALUE         40000
-#define _APS_NEXT_CONTROL_VALUE         1019
+#define _APS_NEXT_CONTROL_VALUE         1025
 #define _APS_NEXT_SYMED_VALUE           102
 #endif
 #endif

@@ -318,6 +318,11 @@ void WhatsAppProto::ProcessHistorySync(const Wa__HistorySync *pSync)
 			if (auto *pUser = AddUser(pName->id, false))
 				setUString(pUser->hContact, "Nick", pName->pushname);
 		}
+		for (unsigned i = 0; i < pSync->n_phonenumbertolidmappings; i++) {
+			auto *pLid = pSync->phonenumbertolidmappings[i];
+			if (auto *pUser = AddUser(pLid->pnjid, false))
+				SetLid(pUser, pLid->lidjid);
+		}
 		break;
 
 	case WA__HISTORY_SYNC__HISTORY_SYNC_TYPE__INITIAL_STATUS_V3:

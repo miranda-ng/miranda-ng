@@ -256,7 +256,7 @@ public:
 
 		lvc.iSubItem = 1;
 		lvc.pszText = TranslateT("State");
-		lvc.cx = 120 - GetSystemMetrics(SM_CXVSCROLL); // width of column in pixels
+		lvc.cx = 120; // width of column in pixels
 		m_list.InsertColumn(1, &lvc);
 
 		// enumerate plugins, fill in list
@@ -290,6 +290,8 @@ public:
 
 			m_list.SetItemText(lvI.iItem, 1, it->bDeleteOnly ? TranslateT("Deprecated!") : TranslateT("Update found!"));
 		}
+
+		m_list.AdjustWidth();
 
 		if (enableOk)
 			btnOk.Enable();
@@ -679,46 +681,48 @@ static void CheckUpdates(void *)
 		ShowPopup(TranslateT("Plugin Updater"), TranslateT("Checking for new updates..."), POPUP_TYPE_INFO);
 
 	ServerConfig config;
-	bool success = config.Load();
-	if (success) {
-		if (config.arHashes.getCount()) {
-			FILELIST *UpdateFiles = new FILELIST(20);
-			int count = ScanFolder(g_mirandaPath, mir_wstrlen(g_mirandaPath) + 1, config, UpdateFiles, 0);
-			if (count == 0) {
-				if (!g_plugin.bSilent)
-					ShowPopup(TranslateT("Plugin Updater"), TranslateT("No updates found."), POPUP_TYPE_INFO);
-				delete UpdateFiles;
-			}
-			else {
-				for (auto &it : *UpdateFiles) {
-					if (auto *pPacket = config.FindPacket(it->wszOldName)) {
-						for (auto &dep : pPacket->arDepends) {
-							// if a dependency file doesn't exist, add it forcibly
-							CMStringW wszDepFile(FORMAT, L"%s\\%s", g_mirandaPath.get(), dep);
-							if (_waccess(wszDepFile, 0)) {
-								if (auto *pHash = config.FindHash(dep)) {
-									auto *FileInfo = new FILEINFO(dep, pHash->m_name, pHash->m_name, config);
-									FileInfo->File.CRCsum = pHash->m_crc;
-									UpdateFiles->insert(FileInfo);
-								}
+	if (!config.Load()) {
+		// update failed, postpone the timer
+		g_plugin.InitTimer(1);
+		return;
+	}
+
+	if (config.arHashes.getCount()) {
+		FILELIST *UpdateFiles = new FILELIST(20);
+		int count = ScanFolder(g_mirandaPath, mir_wstrlen(g_mirandaPath) + 1, config, UpdateFiles, 0);
+		if (count == 0) {
+			if (!g_plugin.bSilent)
+				ShowPopup(TranslateT("Plugin Updater"), TranslateT("No updates found."), POPUP_TYPE_INFO);
+			delete UpdateFiles;
+		}
+		else {
+			for (auto &it : *UpdateFiles) {
+				if (auto *pPacket = config.FindPacket(it->wszOldName)) {
+					for (auto &dep : pPacket->arDepends) {
+						// if a dependency file doesn't exist, add it forcibly
+						CMStringW wszDepFile(FORMAT, L"%s\\%s", g_mirandaPath.get(), dep);
+						if (_waccess(wszDepFile, 0)) {
+							if (auto *pHash = config.FindHash(dep)) {
+								auto *FileInfo = new FILEINFO(dep, pHash->m_name, pHash->m_name, config);
+								FileInfo->File.CRCsum = pHash->m_crc;
+								UpdateFiles->insert(FileInfo);
 							}
 						}
 					}
 				}
-
-				// Show dialog
-				if (g_plugin.bSilentMode && g_plugin.bSilent)
-					mir_forkthread(DlgUpdateSilent, UpdateFiles);
-				else
-					CallFunctionAsync(LaunchDialog, UpdateFiles);
 			}
-		}
 
-		// reset timer to next update
-		g_plugin.dwLastUpdate = time(0);
-		g_plugin.InitTimer(0);
+			// Show dialog
+			if (g_plugin.bSilentMode && g_plugin.bSilent)
+				mir_forkthread(DlgUpdateSilent, UpdateFiles);
+			else
+				CallFunctionAsync(LaunchDialog, UpdateFiles);
+		}
 	}
-	else g_plugin.InitTimer(1); // update failed, postpone the timer
+
+	// reset timer to next update
+	g_plugin.dwLastUpdate = time(0);
+	g_plugin.InitTimer(0);
 }
 
 void DoCheck(bool bSilent)
@@ -778,5 +782,5 @@ void CMPlugin::InitTimer(int type)
 			iNextCheck += g_plugin.iPeriod * 3600; // hour
 	}
 	else // failed last check, check again in two hours
-		iNextCheck += 60 * 60 * 2;
+		iNextCheck = time(0) + 60 * 60 * 2;
 }

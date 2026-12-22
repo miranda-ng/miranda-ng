@@ -57,6 +57,7 @@
     <ClCompile Include="src\colorchooser.cpp" />
     <ClCompile Include="src\clccontact.cpp" />
     <ClCompile Include="src\clistcontacts.cpp" />
+    <ClCompile Include="src\darkmode.cpp" />
     <ClCompile Include="src\database.cpp" />
     <ClCompile Include="src\db_events.cpp" />
     <ClCompile Include="src\db_ini.cpp" />

@@ -27,7 +27,7 @@
   </ImportGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>./src/gumbo/visualc/include;./src/gumbo/include/gumbo;./src/gumbo/include;./include/litehtml;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>./src/gumbo/visualc/include;./src/gumbo/src;./include/litehtml;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DisableSpecificWarnings>4458;%(DisableSpecificWarnings)</DisableSpecificWarnings>
     </ClCompile>
     <Link>
@@ -42,7 +42,13 @@
     <ClCompile Include="src\codepoint.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\control_text_layout.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\css_borders.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\css_grid.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\css_length.cpp">
@@ -84,6 +90,9 @@
     <ClCompile Include="src\el_break.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\el_button.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\el_cdata.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -96,10 +105,25 @@
     <ClCompile Include="src\el_font.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\el_form.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\el_image.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\el_input.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\el_label.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\el_link.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\el_optgroup.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\el_option.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\el_para.cpp">
@@ -108,10 +132,16 @@
     <ClCompile Include="src\el_script.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\el_select.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\el_space.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\el_style.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\el_svg.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\el_table.cpp">
@@ -121,6 +151,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\el_text.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\el_textarea.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\el_title.cpp">
@@ -144,37 +177,46 @@
     <ClCompile Include="src\gradient.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\attribute.c">
+    <ClCompile Include="src\grid_placement.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\char_ref.c">
+    <ClCompile Include="src\grid_sizing.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\error.c">
+    <ClCompile Include="src\gumbo\src\attribute.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\parser.c">
+    <ClCompile Include="src\gumbo\src\char_ref.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\string_buffer.c">
+    <ClCompile Include="src\gumbo\src\char_ref_gperf.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\string_piece.c">
+    <ClCompile Include="src\gumbo\src\error.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\tag.c">
+    <ClCompile Include="src\gumbo\src\parser.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\tokenizer.c">
+    <ClCompile Include="src\gumbo\src\string_buffer.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\utf8.c">
+    <ClCompile Include="src\gumbo\src\string_piece.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\util.c">
+    <ClCompile Include="src\gumbo\src\tag.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\gumbo\vector.c">
+    <ClCompile Include="src\gumbo\src\tokenizer.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\utf8.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\util.c">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\gumbo\src\vector.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\html.cpp">
@@ -192,6 +234,9 @@
     <ClCompile Include="src\line_box.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\mask.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\media_query.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -207,6 +252,9 @@
     <ClCompile Include="src\render_flex.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\render_grid.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\render_image.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -216,7 +264,13 @@
     <ClCompile Include="src\render_item.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\render_multicol.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\render_table.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\render_text.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\string_id.cpp">
@@ -231,10 +285,10 @@
     <ClCompile Include="src\stylesheet.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\table.cpp">
+    <ClCompile Include="src\svg_paint.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\tstring_view.cpp">
+    <ClCompile Include="src\table.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\url.cpp">
@@ -317,6 +371,27 @@
     <ClInclude Include="include\litehtml\types.h" />
     <ClInclude Include="include\litehtml\utf8_strings.h" />
     <ClInclude Include="include\litehtml\web_color.h" />
+    <ClInclude Include="src\gumbo\src\attribute.h" />
+    <ClInclude Include="src\gumbo\src\char_ref.h" />
+    <ClInclude Include="src\gumbo\src\error.h" />
+    <ClInclude Include="src\gumbo\src\gumbo.h" />
+    <ClInclude Include="src\gumbo\src\insertion_mode.h" />
+    <ClInclude Include="src\gumbo\src\parser.h" />
+    <ClInclude Include="src\gumbo\src\string_buffer.h" />
+    <ClInclude Include="src\gumbo\src\string_piece.h" />
+    <ClInclude Include="src\gumbo\src\tag_enum.h" />
+    <ClInclude Include="src\gumbo\src\tag_gperf.h" />
+    <ClInclude Include="src\gumbo\src\tag_sizes.h" />
+    <ClInclude Include="src\gumbo\src\tag_strings.h" />
+    <ClInclude Include="src\gumbo\src\tokenizer.h" />
+    <ClInclude Include="src\gumbo\src\tokenizer_states.h" />
+    <ClInclude Include="src\gumbo\src\token_type.h" />
+    <ClInclude Include="src\gumbo\src\utf8.h" />
+    <ClInclude Include="src\gumbo\src\util.h" />
+    <ClInclude Include="src\gumbo\src\vector.h" />
     <ClInclude Include="src\internal.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="src\gumbo\src\tag.in" />
   </ItemGroup>
 </Project>

@@ -10,6 +10,8 @@
 
 namespace litehtml
 {
+    class clipping;
+
     class background_layer
     {
       public:
@@ -31,8 +33,7 @@ namespace litehtml
         class image
         {
           public:
-            std::string url;
-            std::string base_url;
+            uint_ptr image_id;
         };
 
         struct color_point
@@ -143,8 +144,11 @@ namespace litehtml
             }
             return static_cast<int>(m_image.size());
         }
+        // When box_override is given it is used as the content, padding and border box of the layer,
+        // i.e. the background is positioned in that box regardless of the item's padding and borders
+        // (a table part positions its background in the part's own box, CSS 2.1 17.5.1).
         bool       get_layer(int idx, position pos, const element* el, const std::shared_ptr<render_item>& ri,
-                             background_layer& layer) const;
+                             background_layer& layer, const position* box_override = nullptr) const;
         layer_type get_layer_type(int idx) const;
         std::unique_ptr<background_layer::image>           get_image_layer(int idx) const;
         std::unique_ptr<background_layer::color>           get_color_layer(int idx) const;
@@ -154,7 +158,8 @@ namespace litehtml
             int idx, const background_layer& layer) const;
         std::unique_ptr<background_layer::conic_gradient> get_conic_gradient_layer(int                     idx,
                                                                                    const background_layer& layer) const;
-        void draw_layer(uint_ptr hdc, int idx, const background_layer& layer, document_container* container) const;
+        void draw_layer(uint_ptr hdc, int idx, const background_layer& layer, document_container* container,
+                        const clipping* clip) const;
     };
 } // namespace litehtml
 

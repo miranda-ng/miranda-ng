@@ -257,6 +257,17 @@ INT_PTR CDlgBase::DlgProc(UINT msg, WPARAM wParam, LPARAM lParam)
 		if (!OnInitDialog())
 			return FALSE;
 
+		// don't even try to enable dark theme under XP
+		#ifndef _WIN64
+		if (IsWinVerVistaPlus())
+		#endif // !_WIN64
+		if (Skin::iDarkMode != 3) {
+			dmlib::setColorizeTitleBarConfig(true);
+			dmlib::setDarkWndNotifySafe(m_hwnd);
+			dmlib::setWindowEraseBgSubclass(m_hwnd);
+			dmlib::setWindowMenuBarSubclass(m_hwnd);
+		}
+
 		for (auto &it : m_controls)
 			if (it->m_bNotifiable)
 				it->OnChange(it);

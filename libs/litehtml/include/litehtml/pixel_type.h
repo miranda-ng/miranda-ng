@@ -124,19 +124,19 @@ namespace litehtml
         {
             return !(*this == other);
         }
-        bool operator<(pixel_float_t other) const
+        constexpr bool operator<(pixel_float_t other) const
         {
             return m_value < other.m_value && std::abs(m_value - other.m_value) >= epsilon;
         }
-        bool operator>(pixel_float_t other) const
+        constexpr bool operator>(pixel_float_t other) const
         {
             return m_value > other.m_value && std::abs(m_value - other.m_value) >= epsilon;
         }
-        bool operator<=(pixel_float_t other) const
+        constexpr bool operator<=(pixel_float_t other) const
         {
             return *this < other || *this == other;
         }
-        bool operator>=(pixel_float_t other) const
+        constexpr bool operator>=(pixel_float_t other) const
         {
             return *this > other || *this == other;
         }

@@ -49,6 +49,7 @@
 #define IDI_CODE                        140
 #define IDI_CLOUD                       141
 #define IDI_REACTION                    142
+#define IDD_OPT_DARKMODE                143
 #define IDI_MCMENUOFF                   144
 #define IDI_MCMENU                      145
 #define IDI_MCCONVERT                   146
@@ -182,9 +183,11 @@
 #define IDI_STATUS3                     333
 #define IDI_STATUS4                     334
 #define IDI_STATUS5                     335
-#define IDI_ONTHEPHONE                  1002
+#define IDC_DARK_ENABLED                1001
+#define IDC_DARK_DISABLED               1002
 #define IDC_MESSAGE                     1002
 #define IDC_LANGINFOFRAME               1002
+#define IDC_DARK_NATIVE                 1003
 #define IDI_OUTTOLUNCH                  1003
 #define IDC_LANGAUTHORSLABEL            1003
 #define IDC_AUTOCLOSE                   1004
@@ -699,7 +702,7 @@
 // 
 #ifdef APSTUDIO_INVOKED
 #ifndef APSTUDIO_READONLY_SYMBOLS
-#define _APS_NEXT_RESOURCE_VALUE        343
+#define _APS_NEXT_RESOURCE_VALUE        344
 #define _APS_NEXT_COMMAND_VALUE         40018
 #define _APS_NEXT_CONTROL_VALUE         1762
 #define _APS_NEXT_SYMED_VALUE           101

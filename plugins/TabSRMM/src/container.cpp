@@ -244,7 +244,7 @@ void TContainerData::Configure()
 
 	if (cfg.flags.m_bTransparent && fTransAllowed) {
 		uint32_t trans = LOWORD(cfg.dwTransparency);
-		SetLayeredWindowAttributes(m_hwnd, Skin->getColorKey(), (uint8_t)trans, (/* m_bSkinned ? LWA_COLORKEY : */ 0) | (cfg.flags.m_bTransparent ? LWA_ALPHA : 0));
+		SetLayeredWindowAttributes(m_hwnd, g_pSkin->getColorKey(), (uint8_t)trans, (/* m_bSkinned ? LWA_COLORKEY : */ 0) | (cfg.flags.m_bTransparent ? LWA_ALPHA : 0));
 	}
 
 	HMENU hSysmenu = GetSystemMenu(m_hwnd, FALSE);
@@ -1886,7 +1886,7 @@ panel_found:
 			BOOL fTransAllowed = !CSkin::m_skinEnabled || IsWinVerVistaPlus();
 
 			if (pContainer->cfg.flags.m_bTransparent && fTransAllowed) {
-				SetLayeredWindowAttributes(hwndDlg, Skin->getColorKey(), (uint8_t)HIWORD(pContainer->cfg.dwTransparency), (pContainer->cfg.flags.m_bTransparent ? LWA_ALPHA : 0));
+				SetLayeredWindowAttributes(hwndDlg, g_pSkin->getColorKey(), (uint8_t)HIWORD(pContainer->cfg.dwTransparency), (pContainer->cfg.flags.m_bTransparent ? LWA_ALPHA : 0));
 			}
 		}
 		pContainer->m_hwndSaved = nullptr;
@@ -1920,7 +1920,7 @@ panel_found:
 
 			if (pContainer->cfg.flags.m_bTransparent && fTransAllowed) {
 				uint32_t trans = LOWORD(pContainer->cfg.dwTransparency);
-				SetLayeredWindowAttributes(hwndDlg, Skin->getColorKey(), (uint8_t)trans, (pContainer->cfg.flags.m_bTransparent ? LWA_ALPHA : 0));
+				SetLayeredWindowAttributes(hwndDlg, g_pSkin->getColorKey(), (uint8_t)trans, (pContainer->cfg.flags.m_bTransparent ? LWA_ALPHA : 0));
 			}
 			if (pContainer->cfg.flags.m_bNeedsUpdateTitle) {
 				pContainer->cfg.flags.m_bNeedsUpdateTitle = false;

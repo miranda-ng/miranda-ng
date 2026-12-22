@@ -191,6 +191,36 @@
     <ClCompile Include="src\compat.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\Darkmodelib.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibColor.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibDpi.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibHook.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibIni.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibPaintHelper.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibSubclass.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibSubclassControl.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibSubclassWindow.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Windows\DarkMode\DmlibWinApi.cpp">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\stdafx.h">
@@ -208,6 +238,54 @@
     <ClInclude Include="src\miranda.h">
       <Filter>Source Files\Windows</Filter>
     </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\Darkmodelib.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibColor.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibDpi.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibGlyph.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibHook.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibIni.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibPaintHelper.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibSubclass.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibSubclassControl.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibSubclassWindow.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\DmlibWinApi.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\IatHook.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\MemoryHelper.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\MemoryHelperDef.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\ModuleHelper.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Windows\DarkMode\UAHMenuBar.h">
+      <Filter>Source Files\DarkMode</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="res\version.rc">
@@ -221,6 +299,9 @@
   <ItemGroup>
     <Filter Include="Source Files\Windows">
       <UniqueIdentifier>{af52c09e-568e-4948-95c9-120c030fd932}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files\DarkMode">
+      <UniqueIdentifier>{e0d04f52-d7c4-4b48-97a6-a611da79035c}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

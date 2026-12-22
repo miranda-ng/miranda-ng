@@ -99,8 +99,8 @@ INT_PTR CMimAPI::foldersPathChanged()
 	CreateDirectoryTreeW(m_szSkinsPath);
 	CreateDirectoryTreeW(m_szSavedAvatarsPath);
 
-	Skin->extractSkinsAndLogo(true);
-	Skin->setupAeroSkins();
+	g_pSkin->extractSkinsAndLogo(true);
+	g_pSkin->setupAeroSkins();
 	return 0;
 }
 

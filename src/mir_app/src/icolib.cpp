@@ -789,6 +789,7 @@ int LoadIcoLibModule(void)
 
 	hIconsChangedEvent = CreateHookableEvent(ME_SKIN_ICONSCHANGED);
 
+	HookEvent(ME_OPT_INITIALISE, DarkModeOptionsInit);
 	HookEvent(ME_OPT_INITIALISE, SkinOptionsInit);
 	return 0;
 }
