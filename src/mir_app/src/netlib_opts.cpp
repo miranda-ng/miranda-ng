@@ -70,15 +70,17 @@ static const UINT specifyPortsControls[] = {
 static const wchar_t* szProxyTypes[] = {LPGENW("<mixed>"), L"SOCKS4", L"SOCKS5", L"HTTP", L"HTTPS", LPGENW("System settings")};
 static const uint16_t oftenProxyPorts[] = {1080, 1080, 1080, 8080, 8080, 8080};
 
-static void ShowMultipleControls(HWND hwndDlg, const UINT *controls, int cControls, int state)
+template <size_t _Size>
+static void ShowMultipleControls(HWND hwndDlg, const UINT(&controls)[_Size], int state)
 {
-	for (int i = 0; i < cControls; i++)
+	for (int i = 0; i < _Size; i++)
 		ShowWindow(GetDlgItem(hwndDlg, controls[i]), state);
 }
 
-static void EnableMultipleControls(HWND hwndDlg, const UINT *controls, int cControls, int state)
+template <size_t _Size>
+static void EnableMultipleControls(HWND hwndDlg, const UINT(&controls)[_Size], int state)
 {
-	for (int i = 0; i < cControls; i++)
+	for (int i = 0; i < _Size; i++)
 		EnableWindow(GetDlgItem(hwndDlg, controls[i]), state);
 }
 
@@ -340,7 +342,7 @@ public:
 			CopySettingsStruct(&settings, &tempSettings[iUser]->settings);
 			flags = tempSettings[iUser]->flags;
 		}
-		ShowMultipleControls(m_hwnd, outgoingConnectionsControls, _countof(outgoingConnectionsControls), flags & NUF_OUTGOING ? SW_SHOW : SW_HIDE);
+		ShowMultipleControls(m_hwnd, outgoingConnectionsControls, (flags & NUF_OUTGOING) ? SW_SHOW : SW_HIDE);
 		CheckDlgButton(m_hwnd, IDC_USEPROXY, settings.useProxy);
 		SendDlgItemMessage(m_hwnd, IDC_PROXYTYPE, CB_RESETCONTENT, 0, 0);
 		if (settings.proxyType == 0) AddProxyTypeItem(m_hwnd, 0, settings.proxyType);
@@ -361,7 +363,7 @@ public:
 		chkProxyDns.SetState(settings.dnsThroughProxy);
 		chkValidateSSL.SetState(settings.validateSSL);
 
-		ShowMultipleControls(m_hwnd, incomingConnectionsControls, _countof(incomingConnectionsControls), flags & NUF_INCOMING ? SW_SHOW : SW_HIDE);
+		ShowMultipleControls(m_hwnd, incomingConnectionsControls, (flags & NUF_INCOMING) ? SW_SHOW : SW_HIDE);
 		chkSpecifyPorts.SetState(settings.specifyIncomingPorts);
 		edtPortIn.SetTextA(settings.szIncomingPorts ? settings.szIncomingPorts : "");
 
@@ -378,12 +380,12 @@ public:
 	{
 		wchar_t str[80];
 
-		int selectedProxyType = SendDlgItemMessage(m_hwnd, IDC_PROXYTYPE, CB_GETITEMDATA, SendDlgItemMessage(m_hwnd, IDC_PROXYTYPE, CB_GETCURSEL, 0, 0), 0);
+		int selectedProxyType = cmbProxyType.GetCurData();
 		mir_snwprintf(str, TranslateT("(often %d)"), oftenProxyPorts[selectedProxyType]);
 		SetDlgItemText(m_hwnd, IDC_STOFTENPORT, str);
-		if (IsDlgButtonChecked(m_hwnd, IDC_USEPROXY) != BST_UNCHECKED) {
+		if (chkUseProxy.IsChecked()) {
 			int enableAuth = 0, enableUser = 0, enablePass = 0, enableServer = 1;
-			EnableMultipleControls(m_hwnd, useProxyControls, _countof(useProxyControls), TRUE);
+			EnableMultipleControls(m_hwnd, useProxyControls, TRUE);
 			if (selectedProxyType == 0) {
 				for (auto &p : tempSettings) {
 					if (!p->settings.useProxy || p->flags & NUF_NOOPTIONS || !(p->flags & NUF_OUTGOING))
@@ -415,9 +417,10 @@ public:
 			edtProxyHost.Enable(enableServer);
 			edtProxyPort.Enable(enableServer);
 		}
-		else EnableMultipleControls(m_hwnd, useProxyControls, _countof(useProxyControls), FALSE);
-		EnableMultipleControls(m_hwnd, specifyPortsControls, _countof(specifyPortsControls), IsDlgButtonChecked(m_hwnd, IDC_SPECIFYPORTS) != BST_UNCHECKED);
-		EnableMultipleControls(m_hwnd, specifyOPortsControls, _countof(specifyOPortsControls), IsDlgButtonChecked(m_hwnd, IDC_SPECIFYPORTSO) != BST_UNCHECKED);
+		else EnableMultipleControls(m_hwnd, useProxyControls, FALSE);
+
+		EnableMultipleControls(m_hwnd, specifyPortsControls, chkSpecifyPorts.IsChecked());
+		EnableMultipleControls(m_hwnd, specifyOPortsControls, chkSpecifyPortsO.IsChecked());
 	}
 
 	void OnChange() override
