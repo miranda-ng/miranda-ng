@@ -63,6 +63,7 @@ Titelleiste ab Windows 10, abgerundete Fensterecken ab Windows 11.
 | Senden | Wie TabSRMM: `PSS_MESSAGE` → `ME_PROTO_ACK` → `ME_MSG_PRECREATEEVENT` → `db_event_replace`; 60 s Zeitüberschreitung |
 | Ereignisse | `ME_DB_EVENT_ADDED/EDITED/DELETED/DELIVERED`, `ME_PROTO_CONTACTISTYPING`, `ME_PROTO_ACK`, `RemoteRead`-Einstellung (Lesebestätigung), Statuswechsel, Avatarwechsel – alle per `PostMessage` in den UI-Thread |
 | Ohne offenes Fenster | Ton + blinkendes Symbol in der Kontaktliste (`Srmm_AddEvent`), Öffnen über `MS_MSG_READMESSAGE`; optional automatisches Öffnen |
+| Ausgeblendete Gruppen | Eingehende Ereignisse öffnen ausgeblendete Gruppenkontakte nicht automatisch. Bereits offene Sitzungen werden weiter aktualisiert; bei einer Hervorhebung kann der Kern die Gruppe wieder einblenden. |
 | Metakontakte | Ereignisse von Unterkontakten werden dem Metakontakt zugeordnet |
 | Farbschema | Hell / Dunkel / wie Windows (wechselt live mit der Systemeinstellung) |
 | Optionen | *Optionen → Nachrichtensitzungen → TabNG*: Farbschema, Schriftgröße, Sekunden, Eingabetaste sendet, automatisch öffnen, Text-Smileys ersetzen, Anzahl geladener Nachrichten |
