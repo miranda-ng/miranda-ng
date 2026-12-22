@@ -342,7 +342,7 @@ EXSTYLE WS_EX_CONTROLPARENT
 FONT 8, "MS Shell Dlg", 0, 0, 0x1
 BEGIN
     GROUPBOX        "Dark theme mode",IDC_STATIC12,8,2,298,58
-    CONTROL         "Always dark ",IDC_DARK_ENABLED,"Button",BS_AUTORADIOBUTTON,21,16,275,10
+    CONTROL         "Always dark",IDC_DARK_ENABLED,"Button",BS_AUTORADIOBUTTON,21,16,275,10
     CONTROL         "Always light",IDC_DARK_DISABLED,"Button",BS_AUTORADIOBUTTON,21,30,275,10
     CONTROL         "Disabled (native OS drawing)",IDC_DARK_NATIVE,"Button",BS_AUTORADIOBUTTON,21,44,275,10
     CTEXT           "Please restart Miranda NG for your changes to take effect.",IDC_RESTART,6,64,300,8,NOT WS_VISIBLE
