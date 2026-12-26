@@ -389,7 +389,7 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	// AI NOTICE: offline batch handling was created with AI assistance (Claude, Anthropic) - review before use.
 	std::atomic<bool> m_bOfflineCatchUp { false };
 	std::atomic<int> m_iOfflineStanzas { 0 };   // offline stanzas since the last request
-	std::atomic<uint64_t> m_iOfflineLastTick { 0 }; // GetTickCount64() of the last request or offline stanza
+	std::atomic<uint32_t> m_iOfflineLastTick { 0 }; // GetTickCount() of the last request or offline stanza
 
 	// noise frames can be split across websocket messages: unprocessed received bytes
 	MBinBuffer m_recvBuf;

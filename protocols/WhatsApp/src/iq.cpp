@@ -558,7 +558,7 @@ void WhatsAppProto::OnReceiveInfo(const WANode &node)
 void WhatsAppProto::RequestOfflineBatch()
 {
 	m_iOfflineStanzas = 0;
-	m_iOfflineLastTick = GetTickCount64();
+	m_iOfflineLastTick = GetTickCount();
 
 	WANode ib("ib");
 	ib.addChild("offline_batch")->addAttr("count", OFFLINE_BATCH_SIZE);
@@ -571,7 +571,7 @@ void WhatsAppProto::NoteOfflineStanza(const WANode &node)
 	if (!m_bOfflineCatchUp || node.getAttr("offline") == nullptr)
 		return;
 
-	m_iOfflineLastTick = GetTickCount64();
+	m_iOfflineLastTick = GetTickCount();
 
 	// a full batch has arrived, the next one can be requested right away
 	if (++m_iOfflineStanzas >= OFFLINE_BATCH_SIZE)
@@ -584,7 +584,7 @@ void WhatsAppProto::CheckOfflineCatchUp()
 	if (!m_bOfflineCatchUp || m_ws == nullptr)
 		return;
 
-	uint64_t idle = GetTickCount64() - m_iOfflineLastTick;
+	uint32_t idle = GetTickCount() - m_iOfflineLastTick;
 	if (m_iOfflineStanzas > 0 ? idle >= OFFLINE_BATCH_DELAY : idle >= OFFLINE_BATCH_RETRY) {
 		debugLogA("Requesting next offline batch (%d stanzas received since the last request)", m_iOfflineStanzas.load());
 		RequestOfflineBatch();
