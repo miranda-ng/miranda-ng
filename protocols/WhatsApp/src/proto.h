@@ -162,7 +162,7 @@ struct WAUser
 	MCONTACT hContact;
 	DWORD dwModifyTag = 0;
 	char *szId;
-	__int64 lid;
+	__int64 lid = 0;
 	bool bInited = false, bIsGroupChat, bDeviceInit = false;
 	SESSION_INFO *si = 0;
 	OBJLIST<WAJid> arDevices;
@@ -325,7 +325,7 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	bool m_bTerminated, m_bRespawn, m_bFirstRun, m_bUnregister;
 	ptrW m_tszDefaultGroup;
 
-	CMStringA m_szJid;
+	CMStringA m_szJid, m_szOwnLid;
 
 	EVP_PKEY *m_pKeys; // private & public keys
 	WANoise *m_noise;
@@ -360,6 +360,7 @@ class WhatsAppProto : public PROTO<WhatsAppProto>
 	WAUser* AddUser(const char *szId, bool bTemporary);
 	WAUser* FindUser(const char *szId);
 	WAUser* FindUserByLid(const char *szLid);
+	bool    IsOwnJid(const char *szId);
 	void    SaveLid(const WAJid &jid, const WAJid &lid);
 	void    SetLid(WAUser *pUser, const char *lid);
 

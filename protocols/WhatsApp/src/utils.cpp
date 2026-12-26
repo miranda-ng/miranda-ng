@@ -171,6 +171,21 @@ WAUser* WhatsAppProto::AddUser(const char *szId, bool bTemporary)
 	return pUser;
 }
 
+bool WhatsAppProto::IsOwnJid(const char *address)
+{
+	WAJid candidate(address);
+	if (candidate.user.IsEmpty())
+		return false;
+
+	WAJid own(m_szJid);
+	if (candidate.isUser())
+		return candidate.user == own.user && own.isUser();
+	if (candidate.server == "lid" || candidate.server == "hosted.lid")
+		return !m_szOwnLid.IsEmpty() && candidate.user == m_szOwnLid;
+	
+	return false;
+};
+
 /////////////////////////////////////////////////////////////////////////////////////////
 
 WA_PKT_HANDLER WhatsAppProto::FindPersistentHandler(const WANode &pNode)
