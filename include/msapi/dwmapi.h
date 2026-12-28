@@ -2,10 +2,6 @@
 #ifndef _DWMAPI_H_
 #define _DWMAPI_H_
 
-#include <winapifamily.h>
-#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
-
-
 #ifndef DWMAPI
 #if !defined(_DWMAPI_)
 #define DWMAPI          EXTERN_C DECLSPEC_IMPORT HRESULT STDAPICALLTYPE
@@ -694,8 +690,6 @@ DWMAPI DwmGetUnmetTabRequirements(_In_opt_ HWND appWindow, _Out_ enum DWM_TAB_WI
 
 #endif // NTDDI_WIN10_RS4
 
-
 #include <poppack.h>
 
-#endif /* WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP) */
 #endif // _DWMAPI_H_
