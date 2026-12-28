@@ -94,9 +94,17 @@ static void HandleEventWithoutSession(MCONTACT hContact, MEVENT hEvent)
 		// add the chat to the list, but do not steal the focus
 		pWnd = CMainWindow::GetOrCreate();
 		if (pWnd) {
-			pWnd->OpenSession(hContact, pWnd->GetActive() == nullptr);
+			ChatSession *pSession = pWnd->OpenSession(hContact, pWnd->GetActive() == nullptr);
 			if (!IsWindowVisible(pWnd->GetHwnd()))
 				ShowWindow(pWnd->GetHwnd(), SW_SHOWNOACTIVATE);
+
+			CMStringW wszSender;
+			if (pSession && pSession->bGroupChat)
+				if (ChatMessage *pMsg = pSession->FindEvent(hEvent))
+					wszSender = pMsg->wszSender;
+			if (wszSender.IsEmpty())
+				wszSender = Clist_GetContactDisplayName(hContact);
+			pWnd->NotifyIncoming(wszSender);
 			return;
 		}
 	}

@@ -399,6 +399,16 @@ LRESULT EmojiPicker::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 			DestroyWindow(m_hwnd);
 			return 0;
 		}
+		if (wParam == VK_RETURN) {
+			bool bCtrl = GetKeyState(VK_CONTROL) < 0, bShift = GetKeyState(VK_SHIFT) < 0;
+			bool bSend = g_plugin.bEnterSends ? (!bShift && !bCtrl) : bCtrl;
+			if (bSend && m_pComposer) {
+				Composer *pComposer = m_pComposer;
+				DestroyWindow(m_hwnd);
+				pComposer->DoSend();
+				return 0;
+			}
+		}
 		break;
 
 	case WM_MOUSEMOVE:
