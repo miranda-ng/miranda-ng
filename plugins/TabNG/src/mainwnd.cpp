@@ -108,6 +108,10 @@ bool CMainWindow::Create()
 	Utils_RestoreWindowPosition(m_hwnd, 0, MODULENAME, "main");
 	Layout();
 
+	for (MCONTACT hContact = db_find_first(); hContact; hContact = db_find_next(hContact))
+		if (db_get_b(hContact, MODULENAME, "SessionOpen", 0))
+			OpenSession(hContact, false);
+
 	SetTimer(m_hwnd, TIMER_HOUSEKEEPING, 1000, nullptr);
 	return true;
 }
@@ -196,6 +200,8 @@ ChatSession* CMainWindow::OpenSession(MCONTACT hContact, bool bActivate)
 		p->LoadInitial(g_plugin.iHistoryCount);
 		pSession = p.get();
 		m_sessions.push_back(std::move(p));
+		if (!db_get_b(hContact, MODULENAME, "SessionOpen", 0) && db_set_b(hContact, MODULENAME, "SessionOpen", 1))
+			ReportError(TranslateT("TabNG: the open chat could not be saved for the next window session."));
 	}
 
 	if (bActivate || m_pActive == nullptr)
@@ -251,6 +257,8 @@ void CMainWindow::CloseSession(ChatSession *pSession)
 		Activate(nullptr);
 	}
 	pSession->SaveDraft();
+	if (db_get_b(pSession->hContact, MODULENAME, "SessionOpen", 0) && db_set_b(pSession->hContact, MODULENAME, "SessionOpen", 0))
+		ReportError(TranslateT("TabNG: the closed chat could not be removed from the saved sessions."));
 	m_sessions.erase(it);
 
 	// activate the next chat (most recent first)
@@ -287,6 +295,18 @@ void CMainWindow::SetFileDropEnabled(bool bEnabled)
 	HWND targets[] = { m_header.GetHwnd(), m_view.GetHwnd(), m_composer.GetHwnd(), m_composer.GetEditHwnd() };
 	for (HWND hwnd : targets)
 		DragAcceptFiles(hwnd, bEnabled);
+}
+
+void CMainWindow::NotifyIncoming(const wchar_t *pwszSender)
+{
+	if (pwszSender == nullptr || *pwszSender == 0 || IsForeground())
+		return;
+
+	CMStringW wszTitle(FORMAT, L"%s - %s", pwszSender, TranslateT("Chats"));
+	SetWindowTextW(m_hwnd, wszTitle);
+
+	FLASHWINFO fi = { sizeof(fi), m_hwnd, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0 };
+	FlashWindowEx(&fi);
 }
 
 void CMainWindow::OnFileDrop(HDROP hDrop)
@@ -423,10 +443,10 @@ void CMainWindow::OnEventAdded(MCONTACT hContact, MEVENT hEvent)
 	if (!pMsg->bOutgoing && !bVisible) {
 		if (!pSession->bGroupChat) // the core plays its own sounds for group chats
 			Skin_PlaySound("AlertMsg");
-		if (!IsForeground()) {
-			FLASHWINFO fi = { sizeof(fi), m_hwnd, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0 };
-			FlashWindowEx(&fi);
-		}
+
+		CMStringW wszSender = pSession->bGroupChat && !pMsg->wszSender.IsEmpty()
+			? pMsg->wszSender : Clist_GetContactDisplayName(hContact);
+		NotifyIncoming(wszSender);
 	}
 
 	m_list.Refresh();
@@ -633,12 +653,19 @@ LRESULT CMainWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 		break;
 
 	case WM_ACTIVATE:
-		if (LOWORD(wParam) != WA_INACTIVE && m_pActive) {
-			if (m_pActive->iUnread) {
-				m_pActive->MarkAllRead();
-				m_list.Invalidate();
+		if (LOWORD(wParam) != WA_INACTIVE) {
+			FLASHWINFO fi = { sizeof(fi), m_hwnd, FLASHW_STOP, 0, 0 };
+			FlashWindowEx(&fi);
+			if (m_pActive) {
+				CMStringW wszTitle(FORMAT, L"%s - %s", m_pActive->GetName().c_str(), TranslateT("Chats"));
+				SetWindowTextW(m_hwnd, wszTitle);
+				if (m_pActive->iUnread) {
+					m_pActive->MarkAllRead();
+					m_list.Invalidate();
+				}
+				m_composer.Focus();
 			}
-			m_composer.Focus();
+			else SetWindowTextW(m_hwnd, TranslateT("Chats"));
 		}
 		break;
 

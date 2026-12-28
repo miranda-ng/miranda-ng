@@ -50,6 +50,7 @@ public:
 	ChatSession* GetActive() const { return m_pActive; }
 	void Activate(ChatSession *pSession);
 	void CloseSession(ChatSession *pSession);
+	void NotifyIncoming(const wchar_t *pwszSender);
 
 	// actions triggered by the child windows
 	void SendText(const wchar_t *pwszText);
