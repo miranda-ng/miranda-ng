@@ -526,7 +526,8 @@ MSignalSession* MSignalStore::getSession(const signal_protocol_address *address)
 	if (pSession == nullptr) {
 		MBinBuffer blob(pProto->getBlob(tmp.getSetting()));
 		if (blob.isEmpty()) {
-			if (pProto->Lid2jid(tmp.szName)) {
+			CMStringA szOrig(tmp.szName);
+			if (pProto->Lid2jid(tmp.szName) && tmp.szName != szOrig) {
 				signal_protocol_address addr = { tmp.szName, (unsigned)tmp.szName.GetLength(), address->device_id };
 				return getSession(&addr);
 			}
